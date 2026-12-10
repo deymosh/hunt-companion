@@ -153,6 +153,12 @@ per fight and sticky. `sep_eval.py` installs a run only when game SI-SDR ≥ bas
   Windows 11 toast, click → `NIN_BALLOONUSERCLICK` → open that fight. Closing the window
   hides to the tray.
 - The Tracks player plays the NVIDIA picture with each OBS track cut at the cached offset.
+- OBS records the game and Discord much quieter than NVIDIA's clip: on 6 replays both sat
+  x4.3-4.7 (about +13 dB) louder in the NVIDIA clip, whose peaks go above 0 dBFS, while OBS
+  track 1 peaked near -15 dBFS. The mic is not in NVIDIA's mix. The app measures that gain per
+  clip (`align.mix_gain`, least squares over the aligned span, cached with the offset), and the
+  Tracks player plays Game and Discord through Web Audio at that gain times the slider, then
+  through one limiter. Shorts are unaffected: the render normalises to -14 LUFS.
   Trimmed tracks line up within 0.25 ms.
 - `data\records.json` holds loadouts, the loadout per night and the weapon per fight.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs

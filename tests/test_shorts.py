@@ -120,3 +120,20 @@ def test_onset_envelope_and_tempo_phase(bpm):
     delta = (phase - 0.3) % period
     delta = min(delta, period - delta)
     assert delta < 0.015
+
+
+def test_mix_gain_recovers_the_nvidia_level():
+    rng = np.random.default_rng(7)
+    track = rng.standard_normal(4000 * 12) * 0.02          # OBS game track
+    off = 3.0
+    game = track[int(off * 4000):int(off * 4000) + 4000 * 6]
+    nv = 4.5 * game + rng.standard_normal(len(game)) * 0.01  # NVIDIA mix: hotter game + other sound
+    assert hs.mix_gain(nv, track, off) == pytest.approx(4.5, rel=0.03)
+
+
+def test_mix_gain_is_clamped():
+    track = np.ones(4000) * 0.001
+    from hunt_companion.shorts.align import OBS_MAX_GAIN
+    assert hs.mix_gain(np.ones(4000), track, 0.0) == OBS_MAX_GAIN
+    assert hs.mix_gain(np.ones(4000) * 0.0001, track, 0.0) == 1.0
+    assert hs.mix_gain(np.ones(10), np.zeros(10), 0.0) == 1.0

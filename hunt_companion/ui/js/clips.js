@@ -663,16 +663,13 @@ function setupTrackSync(group, clip) {
   if (!audios.length) return;
 
   video.muted = true;
-  const mix = getMix(group, clip);
-  audios.forEach(function (audio, index) {
-    const settings = mix[index] || { muted: false, volume: 0.7 };
-    audio.muted = !!settings.muted;
-    audio.volume = clamp01(settings.volume);
+  audios.forEach(function (audio) {
     audio.addEventListener("error", function () {
       const row = audio.closest(".track-row");
       if (row) row.classList.add("unavailable");
     });
   });
+  const graph = trackGraph(audios, clip);
 
   function syncAudios(force) {
     const target = Number(video.currentTime);
@@ -711,6 +708,7 @@ function setupTrackSync(group, clip) {
   }
 
   function onPlay() {
+    resumeTrackAudio();
     syncAudios(true);
     playAudios();
   }
@@ -757,8 +755,90 @@ function setupTrackSync(group, clip) {
     });
   }, 500);
 
-  state.trackCtx = { video: video, audios: audios, timer: timer };
+  state.trackCtx = { video: video, audios: audios, timer: timer, graph: graph };
+  applyTrackLevels();
   if (!video.paused) onPlay();
+}
+
+/* OBS records the game and Discord much quieter than NVIDIA's clip (about +13 dB in the clip, see
+   align.mix_gain), and an <audio> element can't play above 100 %. So the tracks play through Web
+   Audio: element -> gain (clip level x slider, 0 when muted) -> one limiter -> speakers. The
+   elements themselves stay at full volume, unmuted. The mic isn't in NVIDIA's mix and is already
+   loud, so it keeps its own level. */
+const obsLevels = new Map(); // clip stem -> gain from /api/obs-level
+let trackAudioCtx = null;
+let trackLimiter = null;
+
+function trackAudioContext() {
+  if (trackAudioCtx) return trackAudioCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  trackAudioCtx = new Ctx();
+  trackLimiter = trackAudioCtx.createDynamicsCompressor();
+  trackLimiter.threshold.value = -3;
+  trackLimiter.knee.value = 0;
+  trackLimiter.ratio.value = 20;
+  trackLimiter.attack.value = 0.003;
+  trackLimiter.release.value = 0.15;
+  trackLimiter.connect(trackAudioCtx.destination);
+  return trackAudioCtx;
+}
+
+function resumeTrackAudio() {
+  if (trackAudioCtx && trackAudioCtx.state === "suspended") {
+    trackAudioCtx.resume().catch(function () {});
+  }
+}
+
+function clipStem(clip) {
+  return clip && clip.name ? String(clip.name).replace(/\.mp4$/i, "") : "";
+}
+
+function trackGraph(audios, clip) {
+  const ctx = trackAudioContext();
+  if (!ctx) return null; // no Web Audio: plain element volume, as before
+  const graph = audios.map(function (audio, index) {
+    const source = ctx.createMediaElementSource(audio);
+    const gain = ctx.createGain();
+    source.connect(gain);
+    gain.connect(trackLimiter);
+    const name = String((clip.obs.tracks[index] && clip.obs.tracks[index].name) || "").toLowerCase();
+    return { source: source, gain: gain, leveled: name.indexOf("mic") === -1 };
+  });
+  const stem = clipStem(clip);
+  if (stem && !obsLevels.has(stem)) {
+    requestJson("/api/obs-level?stem=" + encodeURIComponent(stem))
+      .then(function (data) {
+        const g = Number(data && data.gain);
+        obsLevels.set(stem, Number.isFinite(g) && g > 0 ? g : 1);
+        applyTrackLevels();
+      })
+      .catch(function () {
+        obsLevels.set(stem, 1);
+      });
+  }
+  return graph;
+}
+
+function applyTrackLevels() {
+  const ctx = state.trackCtx;
+  const group = currentGroup();
+  const clip = currentClip();
+  if (!ctx || !group || !clip) return;
+  const mix = getMix(group, clip);
+  const level = obsLevels.get(clipStem(clip)) || 1;
+  ctx.audios.forEach(function (audio, index) {
+    const m = mix[index] || { muted: false, volume: 0.7 };
+    const node = ctx.graph && ctx.graph[index];
+    if (!node) {
+      audio.muted = !!m.muted;
+      audio.volume = clamp01(m.volume);
+      return;
+    }
+    audio.muted = false;
+    audio.volume = 1;
+    node.gain.gain.value = m.muted ? 0 : clamp01(m.volume) * (node.leveled ? level : 1);
+  });
 }
 
 function cleanupSource() {
@@ -767,6 +847,14 @@ function cleanupSource() {
     state.trackCtx.audios.forEach(function (audio) {
       try {
         audio.pause();
+      } catch (_) {
+        /* ignore */
+      }
+    });
+    (state.trackCtx.graph || []).forEach(function (node) {
+      try {
+        node.source.disconnect();
+        node.gain.disconnect();
       } catch (_) {
         /* ignore */
       }
@@ -821,7 +909,7 @@ function toggleTrackMute(index) {
   const audio = document.querySelector(
     '#sourcePanel audio[data-track-audio="' + index + '"]'
   );
-  if (audio) audio.muted = setting.muted;
+  applyTrackLevels();
 
   const button = document.querySelector(
     '#sourcePanel .mute-btn[data-track="' + index + '"]'
