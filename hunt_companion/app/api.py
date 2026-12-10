@@ -386,7 +386,7 @@ class App:
         groups = hs.group_clips(clips)
         out = []
         totals = {"matches": 0, "kills": 0, "death_screens": 0, "deaths": 0, "minutes": 0.0, "maps": {},
-                  "aborted": 0, "short": 0}
+                  "aborted": 0, "short": 0, "extracted": 0, "died": 0}
         for m in self.matches.get():
             mc = [c for c in clips if m.contains(c.time)]
             kills, deaths = sum(c.kill for c in mc), sum(not c.kill for c in mc)
@@ -403,7 +403,11 @@ class App:
             totals["deaths"] += deaths
             totals["death_screens"] += len(m.death_screens)
             totals["minutes"] += mins or 0
-            mp = totals["maps"].setdefault(m.map_name, {"matches": 0, "kills": 0, "deaths": 0, "minutes": 0.0})
+            mp = totals["maps"].setdefault(m.map_name, {"matches": 0, "kills": 0, "deaths": 0, "minutes": 0.0,
+                                                        "extracted": 0, "died": 0})
+            if m.outcome in ("extracted", "died"):  # unknown and left-alive stay out of the rate
+                totals[m.outcome] += 1
+                mp[m.outcome] += 1
             mp["matches"] += 1
             mp["kills"] += kills
             mp["deaths"] += deaths
@@ -418,12 +422,14 @@ class App:
             night = (start - timedelta(hours=6)).date().isoformat()
             s = sessions.setdefault(night, {"night": night, "first": m["start"], "last": m["end"] or m["start"],
                                             "matches": 0, "kills": 0, "deaths": 0, "minutes": 0.0,
-                                            "short": 0, "maps": {}})
+                                            "short": 0, "maps": {}, "extracted": 0, "died": 0})
             s["matches"] += 1
             s["kills"] += m["kills"]
             s["deaths"] += m["deaths"]
             s["minutes"] = round(s["minutes"] + (m["minutes"] or 0), 1)
             s["short"] += m["kind"] == "short"
+            if m["outcome"] in ("extracted", "died"):
+                s[m["outcome"]] += 1
             s["first"] = min(s["first"], m["start"])
             s["last"] = max(s["last"], m["end"] or m["start"])
             s["maps"][m["map_name"]] = s["maps"].get(m["map_name"], 0) + 1
