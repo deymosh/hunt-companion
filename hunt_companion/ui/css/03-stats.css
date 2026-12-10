@@ -47,7 +47,7 @@
 
 .stat-tiles {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -95,6 +95,10 @@
 
 .stat-tile.kd .stat-value {
   color: var(--brass);
+}
+
+.stat-tile.extracted .stat-value {
+  color: var(--moss);
 }
 
 .stats-note {
@@ -201,7 +205,7 @@
 
 .session-row {
   display: grid;
-  grid-template-columns: 92px 76px 82px minmax(0, 1fr) 54px 92px;
+  grid-template-columns: 92px 76px 82px minmax(0, 1fr) 86px 54px 92px;
   gap: 10px;
   align-items: baseline;
   padding: 8px 14px;
@@ -236,6 +240,14 @@
   white-space: nowrap;
 }
 
+.session-ext {
+  color: var(--moss);
+  font-family: var(--data);
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  text-align: right;
+}
+
 .session-kd {
   color: var(--brass);
   font-family: var(--data);
@@ -259,6 +271,7 @@
 
   .session-matches,
   .session-time,
+  .session-ext,
   .session-line {
     display: none;
   }
@@ -441,7 +454,7 @@
 .match-head-row,
 .match-row {
   display: grid;
-  grid-template-columns: 132px minmax(120px, 1.4fr) 62px 50px 50px minmax(140px, 1.5fr);
+  grid-template-columns: 132px minmax(120px, 1.4fr) 62px 76px 50px 50px minmax(140px, 1.5fr);
   align-items: center;
   gap: 8px;
   padding: 0 12px;
@@ -509,6 +522,38 @@
 .match-length {
   color: var(--muted);
   font: 10px var(--data);
+}
+
+/* Result: the word carries the meaning, the colour and the short bar repeat it for scanning. */
+.match-outcome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font: 10.5px var(--data);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.match-outcome.extracted::before,
+.match-outcome.died::before {
+  content: "";
+  width: 2px;
+  height: 11px;
+  flex: none;
+  background: currentColor;
+}
+
+.match-outcome.extracted {
+  color: var(--moss);
+}
+
+.match-outcome.died {
+  color: var(--death);
+}
+
+.ext-rate {
+  color: var(--moss);
 }
 
 .match-stat {
@@ -626,6 +671,12 @@
 
   .match-head-row,
   .match-row {
-    grid-template-columns: 124px minmax(110px, 1.3fr) 58px 44px 44px minmax(130px, 1.5fr);
+    grid-template-columns: 124px minmax(110px, 1.3fr) 58px 72px 44px 44px minmax(130px, 1.5fr);
+  }
+}
+
+@media (max-width: 1000px) {
+  .stat-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

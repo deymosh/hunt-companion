@@ -21,7 +21,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 |-----|-----------------|
 | **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. |
 | **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
-| **Stats** | How am I doing? K/D per night and per map, session length, and a match history that survives Hunt deleting its logs. |
+| **Stats** | How am I doing? K/D and extraction rate per night and per map, session length, and a match history (extracted or died) that survives Hunt deleting its logs. |
 | **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
 | **Music** | Which tracks can I use? Copyright-safe music with each track's licence and the credit line it needs. |
 | **Settings** | Capture, recordings, Shorts and storage, with the disk space each folder uses. |
@@ -34,8 +34,8 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 
 Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
 
-Coming next: whether you extracted, the post-match summary from one screenshot
-on a hotkey, and a map of your own marks ([roadmap](docs/roadmap.md)).
+Coming next: the post-match summary from one screenshot on a hotkey, and a map of
+your own marks ([roadmap](docs/roadmap.md)).
 
 ## How it works
 

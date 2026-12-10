@@ -100,6 +100,33 @@ function formatShare(share) {
   return (share > 0 && share < 10 ? share.toFixed(1) : String(Math.round(share))) + "%";
 }
 
+function formatRate(extracted, died) {
+  const total = extracted + died;
+  return total ? Math.round((extracted / total) * 100) + "%" : "—";
+}
+
+function rateCell(extracted, died) {
+  const total = extracted + died;
+  if (!total) return '<span class="muted-dash">—</span>';
+  return '<span class="ext-rate" title="' + escapeHtml(extracted + " of " + total + " finished matches") + '">' +
+    formatRate(extracted, died) + "</span>";
+}
+
+const OUTCOMES = {
+  extracted: { label: "Extracted", tip: "The mission ended with you out alive" },
+  died: { label: "Died", tip: "You left the match after dying" },
+  left: { label: "Left", tip: "You left the match alive, without extracting" }
+};
+
+function outcomeHtml(match) {
+  const o = OUTCOMES[match.outcome];
+  if (!o) {
+    return '<div class="match-outcome" title="Unknown: the match has no clear end in Game.log">' +
+      '<span class="muted-dash">—</span></div>';
+  }
+  return '<div class="match-outcome ' + match.outcome + '" title="' + escapeHtml(o.tip) + '">' + o.label + "</div>";
+}
+
 function groupChipLabel(id) {
   const text = String(id == null ? "" : id);
   const match = /_(\d{2})(\d{2})(?:\d{2})?_(kill|death)\b/.exec(text);
@@ -147,6 +174,14 @@ function buildStatsModel(data) {
   });
   const kd = clipDeaths > 0 ? clipKills / clipDeaths : null;
 
+  // Extracted or died, from how each match ended in Game.log (see Match.outcome); unknown ones stay out.
+  let extracted = 0;
+  let died = 0;
+  matches.forEach(function (match) {
+    if (match.outcome === "extracted") extracted += 1;
+    else if (match.outcome === "died") died += 1;
+  });
+
   let durationSum = 0;
   let durationCount = 0;
   matches.forEach(function (match) {
@@ -168,7 +203,7 @@ function buildStatsModel(data) {
     const name = String(match.map_name || match.map || "Unknown");
     let entry = mapEntries.get(name);
     if (!entry) {
-      entry = { name: name, matches: 0, minutes: 0, kills: 0, deaths: 0 };
+      entry = { name: name, matches: 0, minutes: 0, kills: 0, deaths: 0, extracted: 0, died: 0 };
       mapEntries.set(name, entry);
     }
     entry.matches += 1;
@@ -176,6 +211,8 @@ function buildStatsModel(data) {
     if (minutes !== null) entry.minutes += minutes;
     entry.kills += num(match.kills);
     entry.deaths += num(match.deaths);
+    if (match.outcome === "extracted") entry.extracted += 1;
+    else if (match.outcome === "died") entry.died += 1;
   });
   const totalMaps = totals.maps && typeof totals.maps === "object" ? totals.maps : {};
   Object.keys(totalMaps).forEach(function (name) {
@@ -186,7 +223,9 @@ function buildStatsModel(data) {
       matches: num(raw.matches),
       minutes: 0,
       kills: num(raw.kills),
-      deaths: num(raw.deaths)
+      deaths: num(raw.deaths),
+      extracted: num(raw.extracted),
+      died: num(raw.died)
     });
   });
   const mapMinutesTotal = Array.from(mapEntries.values()).reduce(function (sum, entry) {
@@ -245,6 +284,8 @@ function buildStatsModel(data) {
         deaths: num(session.deaths),
         minutes: maybeNum(session.minutes) || 0,
         kd: maybeNum(session.kd),
+        extracted: num(session.extracted),
+        died: num(session.died),
         maps: Array.isArray(session.maps) ? session.maps.filter(function (m) { return typeof m === "string"; }) : []
       };
     })
@@ -259,6 +300,8 @@ function buildStatsModel(data) {
     kills: kills,
     deaths: deaths,
     kd: kd,
+    extracted: extracted,
+    died: died,
     cutoff: cutoff,
     cutoffLabel: cutoffLabel,
     averageMinutes: averageMinutes,
@@ -313,6 +356,14 @@ function statsTilesHtml(model) {
     ) +
     statTile("K/D", kdText, kdSub, "kd") +
     statTile(
+      "Extracted",
+      formatRate(model.extracted, model.died),
+      model.extracted + model.died
+        ? formatInt(model.extracted) + " of " + formatInt(model.extracted + model.died) + " matches"
+        : "no finished matches",
+      "extracted"
+    ) +
+    statTile(
       "Avg match",
       formatStatsMinutes(model.averageMinutes),
       "per match",
@@ -328,6 +379,7 @@ function statsMapTotal(maps) {
   const kills = sum("kills"), deaths = sum("deaths");
   return (
     '<tfoot><tr><td>All maps</td><td class="num">' + escapeHtml(formatInt(sum("matches"))) + "</td><td></td>" +
+    '<td class="num">' + rateCell(sum("extracted"), sum("died")) + "</td>" +
     '<td class="num">' + escapeHtml(formatInt(kills)) + '</td><td class="num">' + escapeHtml(formatInt(deaths)) + "</td>" +
     '<td class="num"><span class="kd">' + (deaths ? (kills / deaths).toFixed(2) : kills ? "∞" : "—") + "</span></td></tr></tfoot>"
   );
@@ -353,6 +405,9 @@ function statsMapHtml(model) {
             escapeHtml(formatShare(share)) +
             "</span></td>" +
             '<td class="num">' +
+            rateCell(entry.extracted, entry.died) +
+            "</td>" +
+            '<td class="num">' +
             escapeHtml(formatInt(entry.kills)) +
             "</td>" +
             '<td class="num">' +
@@ -364,7 +419,7 @@ function statsMapHtml(model) {
           );
         })
         .join("")
-    : '<tr><td class="map-empty" colspan="6">No map data yet.</td></tr>';
+    : '<tr><td class="map-empty" colspan="7">No map data yet.</td></tr>';
 
   return (
     '<section class="panel map-panel">' +
@@ -374,6 +429,7 @@ function statsMapHtml(model) {
     "<th>Map</th>" +
     '<th class="num">Matches</th>' +
     "<th>Share of time</th>" +
+    '<th class="num" title="Share of finished matches you extracted from">Extracted</th>' +
     '<th class="num">Kills</th>' +
     '<th class="num">Deaths</th>' +
     '<th class="num" title="Kills per death, from clips">K/D</th>' +
@@ -544,6 +600,8 @@ function statsSessionsHtml(model) {
         '<span class="session-matches">' + formatInt(s.matches) + " " + plural(s.matches, "match", "matches") + "</span>" +
         '<span class="session-time">' + escapeHtml(formatStatsMinutes(s.minutes)) + "</span>" +
         '<span class="session-maps">' + escapeHtml(maps || "—") + "</span>" +
+        '<span class="session-ext" title="' + escapeHtml(formatInt(s.extracted) + " extracted, " + formatInt(s.died) + " died") + '">' +
+        (s.extracted + s.died ? formatInt(s.extracted) + " extracted" : "—") + "</span>" +
         '<span class="session-kd">' + (s.kd === null ? "—" : s.kd.toFixed(2)) + "</span>" +
         '<span class="session-line">' +
         (s.kills === 0 && s.deaths === 0 ? "no clip data" : formatInt(s.kills) + " K / " + formatInt(s.deaths) + " D") +
@@ -617,6 +675,7 @@ function matchRowHtml(match, cutoff) {
     '<div class="match-length">' +
     escapeHtml(formatStatsMinutes(minutes)) +
     "</div>" +
+    outcomeHtml(match) +
     '<div class="match-stat' +
     (!noClip && kills > 0 ? " has-kills" : "") +
     '">' +
@@ -654,7 +713,7 @@ function statsMatchesHtml(model) {
     '<section class="panel match-panel">' +
     '<div class="panel-head"><h2>Matches</h2><span class="chip">newest first</span></div>' +
     '<div class="match-head-row">' +
-    "<span>Date</span><span>Map</span><span>Length</span>" +
+    "<span>Date</span><span>Map</span><span>Length</span><span>Result</span>" +
     '<span class="num">Kills</span><span class="num">Deaths</span>' +
     "<span>Clips</span>" +
     "</div>" +
