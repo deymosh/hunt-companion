@@ -17,44 +17,29 @@
   <link rel="stylesheet" href="css/10-alignment.css">
   <link rel="stylesheet" href="css/11-matches.css">
   <link rel="stylesheet" href="css/12-loadouts.css">
+  <link rel="stylesheet" href="css/13-shell.css">
 </head>
 <body>
   <div id="app">
     <header id="topbar">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false">
+      <button type="button" class="brand" data-action="nav" data-view="clips" title="Home">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" focusable="false">
           <rect x="1.5" y="1.5" width="29" height="29" fill="#0f0d0b" stroke="#b08d57" stroke-width="1.6"/>
           <path d="M16 4.5v5M16 22.5v5M4.5 16h5M22.5 16h5" stroke="#8b1e1e" stroke-width="1.8"/>
           <path d="M10.5 9.5h4M17.5 9.5h4M10.5 22.5h4M17.5 22.5h4M12.5 9.5v13M19.5 9.5v13M12.5 16h7" stroke="#e8dcc4" stroke-width="2.2" fill="none"/>
         </svg>
-        <h1 class="sr-only">Hunt Companion</h1><!-- the native title bar already shows the name -->
-      </div>
+        <span class="sr-only">Home</span>
+      </button>
+      <h1 class="sr-only">Hunt Companion</h1><!-- the native title bar already shows the name -->
 
-      <div class="status-strip" role="status" aria-label="System status">
-        <div class="pill" id="pillHunt" data-state="unknown" title="Hunt: Showdown">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="pill-name">Hunt</span>
-          <span class="pill-value" id="huntValue">&mdash;</span>
-        </div>
-        <div class="pill" id="pillWatcher" data-state="unknown" title="Watcher: saves clips and OBS tracks while you play">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="pill-name">Watcher</span>
-          <span class="pill-value" id="watcherValue">&mdash;</span>
-          <button type="button" class="mini-btn" id="watcherBtn" data-action="watcher" aria-label="Start watcher">Start</button>
-        </div>
-        <div class="pill" id="pillObs" data-state="unknown" title="OBS replay buffer">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="pill-name">OBS</span>
-          <span class="pill-value" id="obsValue">&mdash;</span>
-        </div>
-        <div class="pill" id="pillNvidia" data-state="unknown" title="NVIDIA Highlights">
-          <span class="dot" aria-hidden="true"></span>
-          <span class="pill-name">Highlights</span>
-          <span class="pill-value" id="nvidiaValue">&mdash;</span>
-        </div>
-      </div>
-
-      <span class="conn" id="connState" hidden><span class="conn-dot" aria-hidden="true"></span>Reconnecting&hellip;</span>
+      <nav id="appnav" aria-label="Sections">
+        <button type="button" class="nav-tab" data-action="nav" data-view="clips" aria-current="page">Clips</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="matches">Matches</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="stats">Stats</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="loadouts">Loadouts</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="music">Music</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="settings">Settings</button>
+      </nav>
 
       <div class="top-actions">
         <div class="top-job" id="topJob" hidden>
@@ -72,15 +57,6 @@
         </button>
       </div>
     </header>
-
-    <nav id="appnav" aria-label="Sections">
-      <button type="button" class="nav-tab" data-action="nav" data-view="clips" aria-current="page">Clips</button>
-      <button type="button" class="nav-tab" data-action="nav" data-view="matches">Matches</button>
-      <button type="button" class="nav-tab" data-action="nav" data-view="stats">Stats</button>
-      <button type="button" class="nav-tab" data-action="nav" data-view="loadouts">Loadouts</button>
-      <button type="button" class="nav-tab" data-action="nav" data-view="music">Music</button>
-      <button type="button" class="nav-tab" data-action="nav" data-view="settings">Settings</button>
-    </nav>
 
     <div id="body">
       <aside id="sidebar" aria-label="Fights">
@@ -118,6 +94,32 @@
         <section id="settingsView" class="page-view" aria-label="Settings" hidden></section>
       </main>
     </div>
+    <footer id="statusbar" role="status" aria-label="System status">
+      <span class="conn" id="connState" hidden><span class="conn-dot" aria-hidden="true"></span>Reconnecting&hellip;</span>
+      <div class="status-strip">
+        <div class="pill" id="pillHunt" data-state="unknown" title="Hunt: Showdown">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Hunt</span>
+          <span class="pill-value" id="huntValue">&mdash;</span>
+        </div>
+        <div class="pill" id="pillWatcher" data-state="unknown" title="Watcher: saves clips and OBS tracks while you play">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Watcher</span>
+          <span class="pill-value" id="watcherValue">&mdash;</span>
+          <button type="button" class="mini-btn" id="watcherBtn" data-action="watcher" aria-label="Start watcher">Start</button>
+        </div>
+        <div class="pill" id="pillObs" data-state="unknown" title="OBS replay buffer">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">OBS</span>
+          <span class="pill-value" id="obsValue">&mdash;</span>
+        </div>
+        <div class="pill" id="pillNvidia" data-state="unknown" title="NVIDIA Highlights">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Highlights</span>
+          <span class="pill-value" id="nvidiaValue">&mdash;</span>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <section id="logDrawer" class="drawer" aria-hidden="true" aria-label="Watcher log">

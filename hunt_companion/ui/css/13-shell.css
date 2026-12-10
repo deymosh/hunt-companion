@@ -1,0 +1,126 @@
+/* Shell layout: one top bar (home mark, section tabs, actions) and a bottom status bar.
+   The status indicators live at the bottom like an editor's status bar, so the top keeps one
+   44 px row instead of two (status strip + nav).
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+:root {
+  --topbar-h: 44px;
+  --statusbar-h: 26px;
+}
+
+/* ---------- top bar ---------- */
+
+#topbar {
+  flex: 0 0 var(--topbar-h);
+  gap: 6px;
+  padding: 0 10px 0 8px;
+}
+
+.brand {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.brand:hover {
+  border-color: var(--border);
+  background: rgba(176, 141, 87, 0.07);
+}
+
+#appnav {
+  flex: 0 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 0 0 4px;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.nav-tab {
+  padding: 0 12px;
+}
+
+.nav-tab[aria-current="page"]::after {
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+}
+
+/* ---------- status bar ---------- */
+
+#statusbar {
+  flex: 0 0 var(--statusbar-h);
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  background: var(--bg-deep);
+  border-top: 1px solid var(--border);
+  font: 11px var(--data);
+  min-width: 0;
+}
+
+#statusbar .conn {
+  align-self: center;
+  margin-right: auto;
+  padding: 1px 8px;
+}
+
+#statusbar .status-strip {
+  gap: 0;
+  align-items: stretch;
+}
+
+#statusbar .pill {
+  height: auto;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid rgba(176, 141, 87, 0.1);
+  border-radius: 0;
+  background: transparent;
+}
+
+#statusbar .pill:hover {
+  background: rgba(176, 141, 87, 0.06);
+}
+
+#statusbar .pill-name {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+#statusbar .pill-value {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#statusbar .mini-btn {
+  height: 17px;
+  padding: 0 7px;
+  margin-left: 3px;
+  border-radius: 2px;
+  font: 10.5px var(--data);
+}
+
+/* the log drawer opens above the status bar, so the status stays readable while it is open */
+.drawer {
+  bottom: var(--statusbar-h);
+}
+
+.toast {
+  top: calc(var(--topbar-h) + 10px);
+}
+
+@media (max-width: 1200px) {
+  #statusbar .pill {
+    padding: 0 8px;
+  }
+}
