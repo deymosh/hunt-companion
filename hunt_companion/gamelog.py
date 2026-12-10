@@ -32,8 +32,9 @@ START_MARK = b"entering state eLS_Game(7) from eLS_Loading(12)"
 END_MARK = b"entering state eLS_Leaving(10) from eLS_Game(7)"
 DEATH_MARK = b"Starting UI state machine 'death/StateMachine'"
 DEATH_STOP = b"Stopping UI state machine 'death/StateMachine'"
-# Every match ends with "Client_OnDisconnect(... reasonType='X')": UserRequested (left the mission),
-# MissionRequested (mission over: extracted / team wiped), GameSessionEnded, Unknown (an error, e.g.
+# Every match ends with "Client_OnDisconnect(... reasonType='X')": UserRequested (you left the mission:
+# after a death, team wipe or not), MissionRequested (the server ended it: you extracted),
+# GameSessionEnded, Unknown (an error, e.g.
 # an EAC auth failure that kicks you out 3 s after loading in - not a real match).
 DISC_RE = re.compile(rb"Client_OnDisconnect\(cause=\d+, desc='([^']*)'\) : reasonType='([^']*)'")
 # Context without names: the server region (logged when the game starts) and the number of players in
@@ -44,6 +45,10 @@ SESSION_RE = re.compile(rb"UpdatePartnerPlayers: Number of players in session: (
 DEATH_DEDUPE = 5.0 # s: the death screen can re-open seconds apart for one death
 ABORTED_MIN = 1.0   # min: shorter with no death screen = never really played (failed join, instant leave)
 SHORT_MIN = 3.0     # min: real but short (usually an early death), flagged in the UI
+# s: a MissionRequested end within this long of the death UI closing is a death, not an extraction. On
+# 177 MissionRequested and 312 UserRequested matches the last death UI closed 46 s or more before an
+# extraction and 19 s or less before leaving dead; no MissionRequested match ended with it open.
+EXTRACT_DEATH_GAP = 30.0
 CACHE_VERSION = "v4"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 # Level ids seen in logs -> map names. colorado = Mammon's Gulch is confirmed; the others are the
@@ -85,6 +90,22 @@ class Match:
         return "short" if self.minutes < SHORT_MIN else "normal"
 
     @property
+    def outcome(self) -> str | None:
+        """extracted | died | left (left alive by hand) | None (unknown: no end, aborted, session ended).
+        The server ends the mission (MissionRequested) when you extract; after a death you leave it
+        yourself (UserRequested), team wipe or not. Game.log's DidPlayerDoCoopExtraction blocks can't
+        tell: they are only written mid-match, so your own team is never flagged as extracted."""
+        if self.end is None or self.kind == "aborted":
+            return None
+        if self.end_reason == "MissionRequested":
+            if self.death_ui and (self.end - self.death_ui[-1][1]).total_seconds() < EXTRACT_DEATH_GAP:
+                return "died"
+            return "extracted"
+        if self.end_reason == "UserRequested":
+            return "died" if self.death_screens else "left"
+        return None
+
+    @property
     def id(self) -> str:
         return f"{self.start:%Y-%m-%d_%H%M%S}"
 
@@ -95,7 +116,7 @@ class Match:
     def to_json(self) -> dict:
         d = asdict(self)
         d.update(id=self.id, map_name=self.map_name, start=self.start.isoformat(),
-                 end=self.end.isoformat() if self.end else None, kind=self.kind,
+                 end=self.end.isoformat() if self.end else None, kind=self.kind, outcome=self.outcome,
                  death_screens=[t.isoformat() for t in self.death_screens],
                  death_ui=[[a.isoformat(), b.isoformat()] for a, b in self.death_ui])
         return d
@@ -413,7 +434,8 @@ def main() -> None:
     for m in all_matches():
         dur = f"{m.minutes:5.1f} min" if m.end else "   (no end)"
         flag = "" if m.kind == "normal" else f"  [{m.kind}{': ' + m.end_desc if m.kind == 'aborted' and m.end_desc else ''}]"
-        print(f"{m.start:%Y-%m-%d %H:%M:%S}  {dur}  {m.map_name:18} death screens: {len(m.death_screens)}{flag}")
+        print(f"{m.start:%Y-%m-%d %H:%M:%S}  {dur}  {m.map_name:18} {m.outcome or '-':9} "
+              f"death screens: {len(m.death_screens)}{flag}")
 
 
 if __name__ == "__main__":
