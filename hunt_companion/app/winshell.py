@@ -103,6 +103,39 @@ def dir_size(p: Path) -> int:
         pass
     return total
 
+def centered_rect(work: tuple[int, int, int, int], size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """(x, y, w, h) of a window of `size` centred in the work area (left, top, right, bottom),
+    shrunk to fit when the work area is smaller."""
+    left, top, right, bottom = work
+    w, h = min(size[0], right - left), min(size[1], bottom - top)
+    return left + (right - left - w) // 2, top + (bottom - top - h) // 2, w, h
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", W.DWORD), ("rcMonitor", W.RECT), ("rcWork", W.RECT), ("dwFlags", W.DWORD)]
+
+
+def center_window(hwnd: int) -> None:
+    """Centre the window in the work area of the monitor under the mouse (where the user launched it
+    from). pywebview's WinForms window asks for CenterScreen, but it opens at Windows' default cascade
+    position (seen at 78,78 on a 1920x1080 screen), so the app places it itself before the first show."""
+    u = ctypes.windll.user32
+    u.GetWindowRect.argtypes = [W.HWND, ctypes.POINTER(W.RECT)]
+    u.MonitorFromPoint.argtypes = [W.POINT, W.DWORD]
+    u.MonitorFromPoint.restype = W.HMONITOR
+    u.GetMonitorInfoW.argtypes = [W.HMONITOR, ctypes.POINTER(_MonitorInfo)]
+    u.SetWindowPos.argtypes = [W.HWND, W.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.UINT]
+    r, pt = W.RECT(), W.POINT()
+    if not u.GetWindowRect(hwnd, ctypes.byref(r)) or not u.GetCursorPos(ctypes.byref(pt)):
+        return
+    mi = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+    if not u.GetMonitorInfoW(u.MonitorFromPoint(pt, 1), ctypes.byref(mi)):  # 1 = MONITOR_DEFAULTTOPRIMARY
+        return
+    wa = mi.rcWork
+    x, y, w, h = centered_rect((wa.left, wa.top, wa.right, wa.bottom), (r.right - r.left, r.bottom - r.top))
+    u.SetWindowPos(hwnd, None, x, y, w, h, 0x0014)  # SWP_NOZORDER | SWP_NOACTIVATE
+
+
 def set_window_chrome(hwnd: int) -> None:
     """Dark caption matching the top bar (Windows 11; older builds just ignore the attributes)."""
     dwm = ctypes.windll.dwmapi

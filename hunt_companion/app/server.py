@@ -32,7 +32,7 @@ from hunt_companion import config
 from hunt_companion import shorts as hs
 
 from hunt_companion.paths import ICON, UI
-from hunt_companion.app.winshell import register_aumid, set_window_chrome
+from hunt_companion.app.winshell import center_window, register_aumid, set_window_chrome
 from hunt_companion.app.api import App, setup_logging
 
 log = logging.getLogger("app")
@@ -245,6 +245,12 @@ def main():
                                         background_color="#0f0d0b", hidden=a.tray)
             app.window = win
 
+            def before_show():  # runs on the GUI thread just before the first Show(), also for --tray
+                try:
+                    center_window(int(win.native.Handle.ToInt64()))
+                except Exception:
+                    log.exception("center window")
+
             def on_shown():
                 try:
                     app.hwnd = int(win.native.Handle.ToInt64())
@@ -258,6 +264,7 @@ def main():
                 threading.Thread(target=win.hide, daemon=True).start()  # keep running in the tray
                 return False
 
+            win.events.before_show += before_show
             win.events.shown += on_shown  # a hidden (--tray) window fires it on its first show()
             win.events.closing += on_closing
             webview.start(icon=str(ICON))
