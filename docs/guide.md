@@ -81,7 +81,7 @@ Per fight, the renderer measures each track's tempo (spectral-flux onsets, autoc
 
 ## Shorts from the command line
 
-1. Put the clips in `%USERPROFILE%\Videos\Hunt Clips\raw`. They must keep NVIDIA's names, e.g. `Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4`.
+1. Put the clips in `%USERPROFILE%\Videos\Hunt Clips\raw`. They must keep NVIDIA's names, e.g. `Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4`. The event text can be in any language: kills and deaths come from Game.log.
 2. Put copyright-safe music (the starter pack, or e.g. the YouTube Audio Library) in `...\Hunt Clips\music`.
 3. Run:
 

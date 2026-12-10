@@ -17,6 +17,14 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   the event time, and the file is written about 5 s later. Unsaved highlights live in
   `%LOCALAPPDATA%\Temp\Highlights\Hunt  Showdown` (two spaces) and can be cleaned by
   NVIDIA, so the watcher copies them to `raw\`.
+  The event text in the name is in the NVIDIA app's language, so kill or death comes from
+  Game.log (`gamelog.death_clips`): NVIDIA only clips those two events, so a clip is a death
+  when a death screen opened at its time, else a kill. On 66 clips (36 deaths) the death
+  screen opened 0 to 1 s before the name time of every death clip, and at least 6 s away
+  from every kill but one trade, where the kill and the death clip share a second and the
+  death is the higher clip number. Only a finished match is trusted (a live or alt-F4'd
+  match may not have logged the death yet); without one the name decides ("matado" or
+  "kill").
 - **Game.log** (`<Steam>\steamapps\common\Hunt Showdown 1896\USER`, plus `LogBackups\`):
   match start and end, map, death screens, region, party and lobby size. **It never logs
   kills.** Line stamps are UTC, and the header holds local time and its offset.

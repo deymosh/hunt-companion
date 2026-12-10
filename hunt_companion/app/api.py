@@ -170,16 +170,14 @@ class App:
     def clips(self) -> list[hs.Clip]:
         out = []
         for p in self.raw.glob("*.mp4"):
-            m = hs.NAME_RE.search(p.name)  # never select clips by glob pattern, see CLAUDE.md
-            if not m:
+            c = hs.clip_from_name(p)  # never select clips by glob pattern, see CLAUDE.md
+            if c is None:
                 continue
-            y, mo, d, h, mi, s, idx, ev = m.groups()
-            c = hs.Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx),
-                        kill="matado" in ev.lower() or "kill" in ev.lower())
             obs = self.raw / "obs" / f"{p.stem}.obs.mkv"
             c.obs = obs if obs.exists() else None
             out.append(c)
         out.sort(key=lambda c: (c.time, c.idx))
+        hs.mark_deaths(out, self.matches.get())  # kill/death from Game.log, not the clip's language
         return hs.with_marks(out, self.recordings.get())  # + manual marks on full-match recordings
 
     def _recordings(self) -> list[hs.Recording]:
@@ -509,11 +507,9 @@ class App:
         except (OSError, ValueError, KeyError):
             pass
         raw = self.raw / f"{stem}.mp4"
-        m = hs.NAME_RE.search(raw.name)
-        if not m or not raw.exists():
+        c = hs.clip_from_name(raw)
+        if c is None or not raw.exists():
             return None
-        y, mo, d_, h, mi, s, idx, ev = m.groups()
-        c = hs.Clip(raw, datetime(int(y), int(mo), int(d_), int(h), int(mi), int(s)), int(idx), "matado" in ev.lower())
         c.dur, c.obs = hs.probe_duration(raw), src
         off, rho, _, _ = hs.obs_offset(c)
         f.parent.mkdir(parents=True, exist_ok=True)
