@@ -1,0 +1,150 @@
+/* Shared baselines and equal icon buttons across panels.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* ---------- shared baselines, equal icon buttons ---------- */
+
+/* layout tiles: one row whatever the number of layouts */
+.layout-picker {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.setting-control .layout-picker,
+.setting.wide .setting-control .layout-picker {
+  width: 100%;
+  max-width: 420px;
+}
+
+.setting.wide .setting-help {
+  max-width: none;
+}
+
+/* settings: header spans the same width as the panels; columns end on one line */
+#settingsView > .page-head {
+  max-width: 1400px;
+}
+
+.settings-grid {
+  align-items: stretch;
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-col > .settings-panel:last-child {
+  flex: 1 1 auto;
+}
+
+/* stats: By map and Matches per night end together */
+.stats-grid {
+  align-items: stretch;
+}
+
+.map-panel,
+.chart-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-table {
+  flex: 1 1 auto;
+}
+
+.map-table tfoot td {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  color: var(--bone);
+  font-family: var(--data);
+  font-weight: 600;
+}
+
+.chart-body {
+  flex: 1 1 auto;
+}
+
+/* fight header: star and delete are the same 30px square icon buttons */
+.head-actions {
+  align-items: center;
+}
+
+.icon-btn.fav-btn,
+.icon-btn.head-btn {
+  width: 30px;
+  height: 30px;
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.icon-btn.head-btn:hover,
+.icon-btn.head-btn[aria-expanded="true"] {
+  border-color: var(--oxblood-hi);
+  background: rgba(139, 30, 30, 0.12);
+  color: var(--bone);
+}
+
+.icon-btn.fav-btn:hover {
+  border-color: var(--brass);
+  color: var(--bone);
+}
+
+.icon-btn.fav-btn svg,
+.icon-btn.head-btn svg {
+  display: block;
+}
+
+/* wide: clip, Short and Render share one row height and one bottom line */
+@media (min-width: 1600px) {
+  .detail-grid {
+    grid-template-rows: minmax(0, max-content);
+    align-content: start;
+  }
+
+  .source-panel {
+    align-self: stretch;
+  }
+
+  .right-col {
+    align-content: stretch;
+    align-items: stretch;
+  }
+
+  .right-col > .panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .short-panel .short-stage-wrap {
+    flex: 1 1 auto;
+    align-items: center;
+  }
+
+  .render-body {
+    flex: 1 1 auto;
+  }
+
+  .render-body .render-btn {
+    margin-top: auto;
+  }
+
+  /* Show in Explorer and Re-render sit on the same bottom line, same height */
+  .render-body #jobArea:empty {
+    display: none;
+  }
+
+  .short-panel {
+    padding-bottom: 12px;
+  }
+
+  /* never taller than the 16:9 clip player beside it (player width = 100vw - sidebar - 640px column - gaps) */
+  .short-stage {
+    width: min(250px, 100%, calc((100vh - 400px) * 9 / 16), calc(((100vw - 1031px) * 0.5625 - 40px) * 0.5625));
+  }
+
+  .short-actions .btn {
+    height: 34px;
+    font-size: 12px;
+  }
+}

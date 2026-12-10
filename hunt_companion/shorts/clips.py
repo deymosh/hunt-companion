@@ -1,0 +1,171 @@
+"""Clips and fights: NVIDIA highlight names, full-match recordings with manual marks, and grouping."""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from hunt_companion.ffmpeg import probe_duration
+
+
+HOME = Path.home()
+
+DEFAULT_BASE = HOME / "Videos" / "Hunt Clips"
+
+NAME_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2}) - (\d{2})\.(\d{2})\.(\d{2})\.(\d+)\.(.+?)\.DVR\.mp4$", re.I)
+
+EVENT_AFTER_END = 5.0     # NVIDIA highlight: event happens ~5s before clip end
+
+OVERLAP_GAP = 24.0        # clips closer than this (s) show the same fight
+
+FPS = 60
+
+@dataclass
+class RecPart:
+    path: Path
+    t0: float          # where this file starts on the recording's timeline (s from the match start)
+    dur: float = 0.0
+
+@dataclass
+class Recording:
+    """A full-match OBS recording (manual mode): raw/matches/<id>.rec.json + its video part(s) +
+    <id>.marks.json (kill/death marks the user set on the timeline, in recording seconds).
+    After the fights are cut, the full file may be trimmed to parts around the fights; mark times
+    keep referring to the original timeline, so trimming never moves a mark."""
+    id: str
+    start: datetime    # wall-clock time of recording second 0 (local)
+    map: str | None
+    parts: list[RecPart]
+    marks: list[tuple[float, bool]] = field(default_factory=list)  # (recording s, is_kill)
+
+    def part_at(self, t0: float, t1: float) -> RecPart | None:
+        """The part that covers [t0, t1] (the whole window), else None."""
+        for p in self.parts:
+            if p.t0 - 0.01 <= t0 and t1 <= p.t0 + p.dur + 0.01:
+                return p
+        return None
+
+    def part_near(self, t: float) -> RecPart | None:
+        return next((p for p in self.parts if p.t0 <= t <= p.t0 + p.dur), None)
+
+    def wall(self, t: float) -> datetime:
+        return self.start + timedelta(seconds=t)
+
+    def rec_time(self, wall: datetime) -> float:
+        return (wall - self.start).total_seconds()
+
+@dataclass
+class Clip:
+    path: Path
+    time: datetime
+    idx: int
+    kill: bool
+    dur: float = 0.0
+    obs: Path | None = None  # OBS multi-track replay of the same moment, if the watcher saved one
+    rec: Recording | None = None  # set for a manual mark: the recording it was set on ...
+    rec_t: float = 0.0            # ... and where (s on the recording's timeline)
+
+    @property
+    def is_mark(self) -> bool:
+        return self.rec is not None and self.dur == 0.0
+
+@dataclass
+class Group:
+    clips: list[Clip]
+    offsets: list[float] = field(default_factory=list)  # start of each clip on the merged timeline
+    pieces: list[tuple[Path, float, float]] = field(default_factory=list)  # (file, in, out)
+    events: list[tuple[float, bool]] = field(default_factory=list)  # (merged time, is_kill)
+    rec: Recording | None = None   # set when the fight is cut from a full-match recording
+    wall0: datetime | None = None  # wall-clock time of merged t=0 (recording groups)
+    fixed_name: str | None = None  # frozen before unusable marks are dropped, so the Short keeps its name
+
+    @property
+    def name(self) -> str:
+        if self.fixed_name:
+            return self.fixed_name
+        kills = sum(c.kill for c in self.clips)
+        tag = {0: "death", 1: "kill", 2: "double_kill", 3: "triple_kill"}.get(kills, f"{kills}x_kill")
+        return f"{self.clips[0].time:%Y-%m-%d_%H%M%S}_{tag}"
+
+def load_clips(raw: Path) -> list[Clip]:
+    clips = []
+    for p in sorted(raw.glob("*.mp4")):
+        m = NAME_RE.search(p.name)
+        if not m:
+            print(f"  skip (unrecognised name): {p.name}")
+            continue
+        y, mo, d, h, mi, s, idx, ev = m.groups()
+        c = Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx),
+                 kill="matado" in ev.lower() or "kill" in ev.lower())
+        c.dur = probe_duration(p)
+        obs = raw / "obs" / f"{p.stem}.obs.mkv"
+        c.obs = obs if obs.exists() else None
+        clips.append(c)
+    clips.sort(key=lambda c: (c.time, c.idx))
+    return clips
+
+REC_DIR = "matches"        # raw/matches: full-match recordings + marks
+
+MARK_IDX = 1000            # pseudo clip numbers for manual marks (NVIDIA numbers stay below)
+
+MARK_DEDUPE = 3.0          # s: a manual mark this close to an NVIDIA event of the same kind is the same event
+
+def load_recordings(raw: Path) -> list[Recording]:
+    """Full-match recordings in raw/matches (<id>.rec.json + parts + optional <id>.marks.json)."""
+    out = []
+    d = raw / REC_DIR
+    if not d.is_dir():
+        return out
+    for meta in sorted(d.glob("*.rec.json")):
+        try:
+            m = json.loads(meta.read_text("utf-8"))
+            parts = [RecPart(d / p["file"], float(p["t0"]), float(p.get("dur") or 0.0)) for p in m["parts"]]
+            parts = [p for p in parts if p.path.exists()]
+            for p in parts:
+                if not p.dur:
+                    p.dur = probe_duration(p.path)
+            rec = Recording(m["id"], datetime.fromisoformat(m["start"]), m.get("map"), parts)
+        except (OSError, ValueError, KeyError, RuntimeError) as e:
+            print(f"  skip recording {meta.name}: {e}")
+            continue
+        marks_file = d / f"{rec.id}.marks.json"
+        if marks_file.exists():
+            try:
+                rec.marks = sorted((float(x["t"]), x.get("kind") == "kill")
+                                   for x in json.loads(marks_file.read_text("utf-8")).get("marks", []))
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                print(f"  bad marks file {marks_file.name}: {e}")
+        out.append(rec)
+    return out
+
+def load_events(raw: Path) -> list[Clip]:
+    """NVIDIA clips + manual marks (as zero-length pseudo clips), sorted by time."""
+    return with_marks(load_clips(raw), load_recordings(raw))
+
+def with_marks(clips: list[Clip], recordings: list[Recording]) -> list[Clip]:
+    """Add manual marks as zero-length pseudo clips. A mark that repeats an NVIDIA event (same kind,
+    within MARK_DEDUPE s) is dropped: the clip already has it."""
+    clips = list(clips)
+    n = MARK_IDX
+    for rec in recordings:
+        for t, kill in rec.marks:
+            wall = rec.wall(t)
+            if any(c.kill == kill and abs((c.time - wall).total_seconds()) < MARK_DEDUPE for c in clips if not c.rec):
+                continue
+            part = rec.part_near(t)
+            clips.append(Clip(part.path if part else rec.parts[0].path if rec.parts else Path(rec.id),
+                              wall.replace(microsecond=0), n, kill, 0.0, None, rec, t))
+            n += 1
+    clips.sort(key=lambda c: (c.time, c.idx))
+    return clips
+
+def group_clips(clips: list[Clip]) -> list[Group]:
+    groups: list[Group] = []
+    for c in clips:
+        if groups and (c.time - groups[-1].clips[-1].time).total_seconds() < OVERLAP_GAP:
+            groups[-1].clips.append(c)
+        else:
+            groups.append(Group([c]))
+    return groups

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hunt Companion</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/01-base.css">
+  <link rel="stylesheet" href="css/02-clips.css">
+  <link rel="stylesheet" href="css/03-stats.css">
+  <link rel="stylesheet" href="css/04-chrome.css">
+  <link rel="stylesheet" href="css/05-clips-refined.css">
+  <link rel="stylesheet" href="css/06-pages.css">
+  <link rel="stylesheet" href="css/07-music.css">
+  <link rel="stylesheet" href="css/08-dialogs.css">
+  <link rel="stylesheet" href="css/09-additions.css">
+  <link rel="stylesheet" href="css/10-alignment.css">
+  <link rel="stylesheet" href="css/11-matches.css">
+  <link rel="stylesheet" href="css/12-loadouts.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false">
+          <rect x="1.5" y="1.5" width="29" height="29" fill="#0f0d0b" stroke="#b08d57" stroke-width="1.6"/>
+          <path d="M16 4.5v5M16 22.5v5M4.5 16h5M22.5 16h5" stroke="#8b1e1e" stroke-width="1.8"/>
+          <path d="M10.5 9.5h4M17.5 9.5h4M10.5 22.5h4M17.5 22.5h4M12.5 9.5v13M19.5 9.5v13M12.5 16h7" stroke="#e8dcc4" stroke-width="2.2" fill="none"/>
+        </svg>
+        <h1 class="sr-only">Hunt Companion</h1><!-- the native title bar already shows the name -->
+      </div>
+
+      <div class="status-strip" role="status" aria-label="System status">
+        <div class="pill" id="pillHunt" data-state="unknown" title="Hunt: Showdown">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Hunt</span>
+          <span class="pill-value" id="huntValue">&mdash;</span>
+        </div>
+        <div class="pill" id="pillWatcher" data-state="unknown" title="Watcher: saves clips and OBS tracks while you play">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Watcher</span>
+          <span class="pill-value" id="watcherValue">&mdash;</span>
+          <button type="button" class="mini-btn" id="watcherBtn" data-action="watcher" aria-label="Start watcher">Start</button>
+        </div>
+        <div class="pill" id="pillObs" data-state="unknown" title="OBS replay buffer">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">OBS</span>
+          <span class="pill-value" id="obsValue">&mdash;</span>
+        </div>
+        <div class="pill" id="pillNvidia" data-state="unknown" title="NVIDIA Highlights">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="pill-name">Highlights</span>
+          <span class="pill-value" id="nvidiaValue">&mdash;</span>
+        </div>
+      </div>
+
+      <span class="conn" id="connState" hidden><span class="conn-dot" aria-hidden="true"></span>Reconnecting&hellip;</span>
+
+      <div class="top-actions">
+        <div class="top-job" id="topJob" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="topJobText">Rendering</span>
+          <span class="top-job-bar" aria-hidden="true"><span id="topJobFill"></span></span>
+        </div>
+        <button type="button" class="icon-btn icon-btn-line" data-action="toggle-log" id="logToggle" aria-expanded="false" aria-controls="logDrawer" title="Watcher log (L)">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path d="M3 4.5h10M3 8h10M3 11.5h6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <span class="sr-only">Watcher log</span>
+        </button>
+        <button type="button" class="icon-btn icon-btn-line" data-action="help" title="Keyboard shortcuts (?)">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><rect x="1.5" y="4" width="13" height="8.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4 7h1M7.5 7h1M11 7h1M5 9.8h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          <span class="sr-only">Keyboard shortcuts</span>
+        </button>
+      </div>
+    </header>
+
+    <nav id="appnav" aria-label="Sections">
+      <button type="button" class="nav-tab" data-action="nav" data-view="clips" aria-current="page">Clips</button>
+      <button type="button" class="nav-tab" data-action="nav" data-view="matches">Matches</button>
+      <button type="button" class="nav-tab" data-action="nav" data-view="stats">Stats</button>
+      <button type="button" class="nav-tab" data-action="nav" data-view="loadouts">Loadouts</button>
+      <button type="button" class="nav-tab" data-action="nav" data-view="music">Music</button>
+      <button type="button" class="nav-tab" data-action="nav" data-view="settings">Settings</button>
+    </nav>
+
+    <div id="body">
+      <aside id="sidebar" aria-label="Fights">
+        <div class="sidebar-head">
+          <h2>Fights</h2>
+          <span class="count" id="groupCount">&mdash;</span>
+        </div>
+        <div class="sidebar-tools">
+          <label class="search">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.4 10.4l3.3 3.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <input type="search" id="search" placeholder="Search map, date or time" autocomplete="off" spellcheck="false" aria-label="Search fights">
+            <kbd>/</kbd>
+          </label>
+          <div class="filters" role="group" aria-label="Filter fights" id="filters">
+            <button type="button" class="filter" data-action="filter" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter" data-action="filter" data-filter="kills" aria-pressed="false">Kills</button>
+            <button type="button" class="filter" data-action="filter" data-filter="short" aria-pressed="false">Has Short</button>
+            <button type="button" class="filter" data-action="filter" data-filter="tracks" aria-pressed="false">Has tracks</button>
+            <button type="button" class="filter" data-action="filter" data-filter="favorites" aria-pressed="false" title="Favorites">&#9733;</button>
+          </div>
+        </div>
+        <div id="groupList" class="group-list" tabindex="-1"></div>
+        <div class="sidebar-foot">
+          <button type="button" class="link-btn" data-action="open-folder" data-kind="raw">Open clips folder</button>
+          <button type="button" class="link-btn" data-action="open-folder" data-kind="shorts">Open Shorts folder</button>
+        </div>
+      </aside>
+
+      <main id="main">
+        <div id="detail" class="detail"></div>
+        <section id="matchesView" class="matches-view" aria-label="Match recordings" hidden></section>
+        <section id="statsView" class="page-view stats-view" aria-label="Stats" hidden></section>
+        <section id="loadoutsView" class="page-view loadouts-view" aria-label="Loadouts" hidden></section>
+        <section id="musicView" class="page-view" aria-label="Music" hidden></section>
+        <section id="settingsView" class="page-view" aria-label="Settings" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <section id="logDrawer" class="drawer" aria-hidden="true" aria-label="Watcher log">
+    <div class="drawer-head">
+      <div class="drawer-titles">
+        <span class="drawer-title">Watcher log</span>
+        <span class="drawer-sub" id="logMeta">last 60 lines</span>
+      </div>
+      <button type="button" class="icon-btn" data-action="close-log" aria-label="Close log">&times;</button>
+    </div>
+    <pre id="watcherLog" class="log-pre" tabindex="0"></pre>
+  </section>
+
+  <div id="helpOverlay" class="overlay" hidden>
+    <div class="dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="dialog-head">
+        <h2 id="helpTitle">Keyboard shortcuts</h2>
+        <button type="button" class="icon-btn" data-action="close-overlay" aria-label="Close">&times;</button>
+      </div>
+      <div class="help-cols">
+        <dl class="keys">
+          <div class="keys-group">Fights</div>
+          <dt><kbd>&uarr;</kbd><kbd>&darr;</kbd> or <kbd>K</kbd><kbd>J</kbd></dt><dd>Previous / next fight</dd>
+          <dt><kbd>/</kbd></dt><dd>Search fights</dd>
+          <dt><kbd>F</kbd></dt><dd>Favorite the fight</dd>
+          <dt><kbd>Del</kbd></dt><dd>Delete the fight&hellip;</dd>
+          <dt><kbd>E</kbd></dt><dd>Show the Short (or clip) in Explorer</dd>
+        </dl>
+        <dl class="keys">
+          <div class="keys-group">Playback and render</div>
+          <dt><kbd>Space</kbd></dt><dd>Play / pause the clip</dd>
+          <dt><kbd>[</kbd><kbd>]</kbd></dt><dd>Previous / next clip in the fight</dd>
+          <dt><kbd>T</kbd></dt><dd>Switch NVIDIA clip / OBS tracks</dd>
+          <dt><kbd>1</kbd>&ndash;<kbd>5</kbd></dt><dd>Layout: follow, square, 4:3, stack, fit</dd>
+          <dt><kbd>R</kbd></dt><dd>Render the Short</dd>
+        </dl>
+        <dl class="keys">
+          <div class="keys-group">Match timeline</div>
+          <dt><kbd>K</kbd> <kbd>D</kbd></dt><dd>Mark a kill / death here</dd>
+          <dt><kbd>&larr;</kbd><kbd>&rarr;</kbd></dt><dd>Back / ahead 5 s (Shift: 1 s)</dd>
+          <dt><kbd>,</kbd><kbd>.</kbd></dt><dd>One frame back / ahead</dd>
+          <dt><kbd>[</kbd><kbd>]</kbd></dt><dd>Previous / next mark</dd>
+          <dt><kbd>Del</kbd></dt><dd>Remove the selected mark</dd>
+        </dl>
+        <dl class="keys">
+          <div class="keys-group">Anywhere</div>
+          <dt><kbd>C</kbd> <kbd>X</kbd> <kbd>S</kbd> <kbd>O</kbd> <kbd>M</kbd> <kbd>,</kbd></dt><dd>Clips, Matches, Stats, Loadouts, Music, Settings</dd>
+          <dt><kbd>L</kbd></dt><dd>Watcher log</dd>
+          <dt><kbd>?</kbd></dt><dd>This list</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Close</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmOverlay" class="overlay" hidden>
+    <div class="dialog confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-action="confirm-no">Cancel</button>
+        <button type="button" class="btn btn-danger" data-action="confirm-yes" id="confirmYes">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/core.js" defer></script>
+  <script src="js/shell.js" defer></script>
+  <script src="js/clips.js" defer></script>
+  <script src="js/matches.js" defer></script>
+  <script src="js/stats.js" defer></script>
+  <script src="js/loadouts.js" defer></script>
+  <script src="js/music.js" defer></script>
+  <script src="js/settings.js" defer></script>
+  <script src="js/events.js" defer></script>
+  <script src="js/main.js" defer></script>
+</body>
+</html>

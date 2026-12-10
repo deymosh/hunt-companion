@@ -1,0 +1,179 @@
+"""Game.log parsing from synthetic logs only (invented placeholder names, temp dirs, no real install)."""
+import gzip
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from hunt_companion import gamelog
+
+
+HEADER = b"Log Started at Wed Dec  9 00:27:17 2026 (UTC+1)\n"
+
+
+def line(stamp: str, text: str) -> bytes:
+    return f"<{stamp}>{text}\n".encode()
+
+
+def parse(extra: list[bytes], header: bytes = HEADER) -> list[gamelog.Match]:
+    data = header + b"".join(extra)
+    return gamelog.parse_lines(data.splitlines(), gamelog.Clock(header.decode()))
+
+
+FULL_MATCH = [
+    line("23:10:00", "Found region in config: eu"),
+    line("23:10:05", "UpdatePartnerPlayers: Number of players in session: 2"),
+    line("23:39:59", "PrepareLevel 'levels/colorado'"),
+    line("23:40:00", "Something entering state eLS_Game(7) from eLS_Loading(12) now"),
+    line("23:45:00", "UpdatePartnerPlayers: Number of players in session: 12"),
+    line("23:55:00", "Starting UI state machine 'death/StateMachine'"),
+    line("23:58:00", "Stopping UI state machine 'death/StateMachine'"),
+    line("00:10:00", "Client_OnDisconnect(cause=6, desc='Remote disconnected: User requested to leave mission"
+                     "<ReasonType>1') : reasonType='MissionRequested'"),
+    line("00:10:00", "Something entering state eLS_Leaving(10) from eLS_Game(7) now"),
+]
+
+
+def test_full_match_fields():
+    matches = parse(FULL_MATCH)
+    assert len(matches) == 1
+    m = matches[0]
+    assert m.map == "colorado"
+    assert m.map_name == "Mammon's Gulch"
+    # local time = UTC stamp + the header's UTC+1 offset
+    assert m.start == datetime(2026, 12, 9, 0, 40, 0)
+    assert m.end == datetime(2026, 12, 9, 1, 10, 0)
+    assert m.minutes == pytest.approx(30.0)
+    assert m.kind == "normal"
+    assert m.end_reason == "MissionRequested"
+    assert m.death_screens == [datetime(2026, 12, 9, 0, 55, 0)]
+    assert m.death_ui == [(datetime(2026, 12, 9, 0, 55, 0), datetime(2026, 12, 9, 0, 58, 0))]
+    assert m.region == "eu"
+    assert m.squad == 2      # party size before the match
+    assert m.lobby == 12     # most players in the session during the match
+    assert m.id == "2026-12-09_004000"
+
+
+def test_end_desc_hides_the_reason_type_tag():
+    # real form: "<text><ReasonType>N" with no closing tag
+    (m,) = parse(FULL_MATCH)
+    assert m.end_desc == "Remote disconnected: User requested to leave mission"
+
+
+def test_death_ui_is_closed_by_the_match_end_when_no_stop_line():
+    lines = [
+        line("23:39:59", "PrepareLevel 'levels/cemetery'"),
+        line("23:40:00", "entering state eLS_Game(7) from eLS_Loading(12)"),
+        line("23:50:00", "Starting UI state machine 'death/StateMachine'"),
+        line("23:52:00", "entering state eLS_Leaving(10) from eLS_Game(7)"),
+        line("23:52:01", "Client_OnDisconnect(cause=1, desc='') : reasonType='MissionRequested'"),
+    ]
+    (m,) = parse(lines)
+    assert m.death_ui == [(datetime(2026, 12, 9, 0, 50, 0), datetime(2026, 12, 9, 0, 52, 0))]
+
+
+ABORTED = [
+    line("12:10:00", "entering state eLS_Game(7) from eLS_Loading(12)"),
+    line("12:10:03", "Client_OnDisconnect(cause=9, desc='Auth failed') : reasonType='Unknown'"),
+    line("12:10:03", "entering state eLS_Leaving(10) from eLS_Game(7)"),
+]
+
+
+def test_aborted_match_is_not_counted():
+    (m,) = parse(ABORTED, header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    assert m.kind == "aborted"
+    assert 0 < m.minutes < 1
+    assert m.death_screens == []
+
+
+def test_short_match():
+    lines = [
+        line("12:10:00", "entering state eLS_Game(7) from eLS_Loading(12)"),
+        line("12:11:00", "Starting UI state machine 'death/StateMachine'"),
+        line("12:12:00", "Client_OnDisconnect(cause=1, desc='') : reasonType='UserRequested'"),
+        line("12:12:01", "entering state eLS_Leaving(10) from eLS_Game(7)"),
+    ]
+    (m,) = parse(lines, header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    assert m.kind == "short"
+    assert m.end_reason == "UserRequested"
+
+
+def test_open_match_has_no_end():
+    lines = [line("12:10:00", "entering state eLS_Game(7) from eLS_Loading(12)")]
+    (m,) = parse(lines, header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    assert m.end is None
+    assert m.kind == "open"
+
+
+def test_clock_rolls_over_utc_midnight():
+    clock = gamelog.Clock("Log Started at Wed Dec  9 23:00:00 2026 (UTC+0)")
+    before = clock.local(23, 59, 0)
+    after = clock.local(0, 1, 0)
+    assert before == datetime(2026, 12, 9, 23, 59, 0)
+    assert after == datetime(2026, 12, 10, 0, 1, 0)
+
+
+def test_parse_lines_ignores_unstamped_lines():
+    matches = parse([b"no timestamp here\n", *FULL_MATCH])
+    assert len(matches) == 1
+
+
+def _write_log(p: Path, payload: bytes) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(payload)
+
+
+def test_archive_logs_and_all_matches_in_a_temp_hunt_dir(tmp_path, monkeypatch):
+    hunt = tmp_path / "hunt"
+    data = tmp_path / "data"
+    payload = HEADER + b"".join(FULL_MATCH)
+    _write_log(hunt / "Game.log", payload)
+    _write_log(hunt / "LogBackups" / "Game_2026_12_09.log", payload)
+    _write_log(hunt / "LogBackups" / "empty.log", b"")
+
+    # Only finished logs (LogBackups/*.log) are archived; the running Game.log is not.
+    added = gamelog.archive_logs(hunt, data)
+    assert added == 1
+    gz = sorted((data / "logs").glob("*.log.gz"))
+    assert len(gz) == 1
+    assert gzip.decompress(gz[0].read_bytes()) == payload
+    assert gamelog.archive_logs(hunt, data) == 0  # already archived
+
+    # all_matches finds the install through hunt_dir(); patch it so no real Steam folder is read.
+    monkeypatch.setattr(gamelog, "hunt_dir", lambda: hunt)
+    cache = data / "cache.json"
+    matches = gamelog.all_matches(cache, data=data)
+    assert [m.id for m in matches] == ["2026-12-09_004000"]
+    assert matches[0].map == "colorado"
+    assert cache.exists()
+    assert (data / "matches.json").exists()
+
+    # The permanent record survives even when the log files disappear.
+    (hunt / "Game.log").unlink()
+    for p in (hunt / "LogBackups").glob("*"):
+        p.unlink()
+    for p in (data / "logs").glob("*"):
+        p.unlink()
+    (data / "cache.json").unlink()
+    matches = gamelog.all_matches(None, data=data)
+    assert [m.id for m in matches] == ["2026-12-09_004000"]
+
+
+def test_archive_logs_without_a_hunt_dir(tmp_path):
+    assert gamelog.archive_logs(None, tmp_path / "data") == 0
+    assert gamelog.archive_logs(tmp_path / "missing", tmp_path / "data") == 0
+
+
+def test_parse_file_handles_a_missing_header_and_broken_gzip(tmp_path):
+    bad = tmp_path / "bad.log"
+    bad.write_bytes(b"<12:00:00>nothing useful\n")
+    assert gamelog.parse_file(bad) == []
+
+    broken = tmp_path / "broken.log.gz"
+    broken.write_bytes(b"not gzip at all")
+    assert gamelog.parse_file(broken) == []
+
+
+def test_match_round_trips_through_json():
+    (m,) = parse(FULL_MATCH)
+    assert gamelog.Match.from_json(m.to_json()) == m

@@ -1,0 +1,668 @@
+"""Watch NVIDIA Highlights for new Hunt clips and turn them into Shorts automatically.
+
+For every new clip in %LOCALAPPDATA%\\Temp\\Highlights\\Hunt  Showdown:
+  1. immediately ask OBS to save its replay buffer (obs-websocket SaveReplayBuffer), so the same
+     moment is captured with separate tracks: 1 = Hunt only, 2 = Discord, 3 = mic
+  2. copy the NVIDIA clip to Hunt Clips\\raw, move the OBS replay to raw\\obs\\<clip stem>.obs.mkv
+  3. once the fight is over (no new clip for --settle s) and, by default, once Hunt has closed,
+     run the render command for the new groups. It uses the OBS game track instead of Demucs.
+
+While Hunt (HuntGame.exe) is running, OBS is started (minimised to tray) with the replay buffer on;
+the buffer is stopped when Hunt exits. Logs go to Hunt Clips\\watcher.log.
+
+  venv\\Scripts\\python.exe -m hunt_companion watcher          # normal use (scripts\\start_watcher.bat)
+  venv\\Scripts\\python.exe -m hunt_companion watcher --render-while-playing
+"""
+from __future__ import annotations
+
+import argparse
+import atexit
+import ctypes
+import json
+import logging
+import logging.handlers
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from hunt_companion import config
+from hunt_companion.paths import ROOT
+from hunt_companion import gamelog
+from hunt_companion.capture import obs as oc
+from hunt_companion.shorts import DEFAULT_BASE, FFMPEG, NAME_RE, NOWIN
+
+NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
+NV_MCP = "http://127.0.0.1:13508/mcp"
+POLL = 0.5             # s between folder scans
+GAME_POLL = 5.0        # s between HuntGame.exe checks
+STABLE = 3.0           # NVIDIA file must keep the same size this long before it is copied
+SHARE_WINDOW = 3.0     # clips detected this close together share one OBS replay (e.g. kill + death)
+SAVE_TIMEOUT = 30.0
+REC_TAIL = 8.0         # s a match recording keeps running after Game.log's match end
+log = logging.getLogger("watcher")
+
+
+def clip_time(name: str) -> datetime:
+    y, mo, d, h, mi, s = map(int, NAME_RE.search(name).groups()[:6])
+    return datetime(y, mo, d, h, mi, s)
+
+
+def strip_video(p: Path) -> None:
+    """Keep only the audio tracks of an OBS replay (~146 MB -> ~3 MB). The Shorts only use the audio
+    (track 1 = clean game); the app shows the NVIDIA clip's picture with these tracks instead.
+    Any failure keeps the full file."""
+    tmp = p.with_name(p.name + ".audio.tmp.mkv")
+    try:
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(p), "-map", "0:a", "-c", "copy", str(tmp)],
+                           capture_output=True, text=True, creationflags=NOWIN, timeout=120)
+        if r.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 10_000:
+            raise RuntimeError(r.stderr.strip()[-200:] or "empty output")
+        before = p.stat().st_size
+        os.replace(tmp, p)
+        log.info("  OBS video dropped (audio only): %.0f MB -> %.1f MB", before / 1e6, p.stat().st_size / 1e6)
+    except Exception as e:
+        tmp.unlink(missing_ok=True)
+        log.warning("  could not drop the OBS video (kept the full replay): %s", e)
+
+
+def single_instance() -> bool:
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\hunt-companion-watcher")
+    return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+class NvidiaMCP:
+    """Client for the NVIDIA app's MCP server. The server allows only a few sessions at once and
+    never frees abandoned ones ("Too many active sessions", HTTP 503), so ONE session is reused
+    for the life of the process and closed (HTTP DELETE) at exit. A fresh session per call (the
+    old code) used up the limit after a few polls, after which every caller got nothing."""
+
+    def __init__(self, url: str = NV_MCP):
+        self.url, self.sid, self.last_error = url, None, None
+        self.lock = threading.Lock()
+        self.log = logging.getLogger("nvidia")
+        atexit.register(self.close)
+
+    def _post(self, body: dict | None, method: str = "POST") -> dict:
+        h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        if self.sid:
+            h["Mcp-Session-Id"] = self.sid
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url, data, h, method=method)
+        # no proxy: the server is on localhost
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3) as r:
+            txt = r.read().decode("utf-8", "replace")
+            self.sid = r.headers.get("Mcp-Session-Id", self.sid)
+        for line in txt.splitlines():  # plain JSON or SSE "data: {...}"
+            line = line.removeprefix("data:").strip()
+            if line.startswith("{"):
+                return json.loads(line)
+        return {}
+
+    def _init(self):
+        self.sid = None
+        self._post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-03-26", "capabilities": {},
+            "clientInfo": {"name": "hunt-companion", "version": "1"}}})
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def call(self, tool: str, args: dict | None = None) -> dict:
+        with self.lock:
+            for attempt in (0, 1):
+                if not self.sid:
+                    self._init()
+                try:
+                    res = self._post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                      "params": {"name": tool, "arguments": args or {}}})
+                except urllib.error.HTTPError as e:
+                    if e.code in (400, 404) and attempt == 0:  # session expired on the server: new one
+                        self.sid = None
+                        continue
+                    raise
+                if "error" in res:
+                    raise RuntimeError(res["error"].get("message", res["error"]))
+                r = res.get("result", {})
+                return r.get("structuredContent") or json.loads(r["content"][0]["text"])
+        raise RuntimeError("unreachable")
+
+    def status(self) -> dict | None:
+        """Overlay status ({'highlightsEnabled': ...}) or None; failures are logged once per reason."""
+        try:
+            st = self.call("nvapp_overlay_get_status")
+        except Exception as e:
+            msg = describe_http_error(e)
+            if msg != self.last_error:
+                self.log.warning("NVIDIA app MCP (%s): %s", self.url, msg)
+                self.last_error = msg
+            return None
+        if self.last_error:
+            self.log.info("NVIDIA app MCP reachable again")
+            self.last_error = None
+        return st
+
+    def close(self):
+        if self.sid:
+            try:
+                self._post(None, method="DELETE")
+            except Exception:
+                pass
+            self.sid = None
+
+
+def describe_http_error(e: Exception) -> str:
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            body = e.read().decode("utf-8", "replace")[:200]
+        except Exception:
+            body = ""
+        return f"HTTP {e.code} {body}".strip()
+    if isinstance(e, urllib.error.URLError):
+        return f"not reachable ({e.reason})"
+    return f"{type(e).__name__}: {e}"
+
+
+_nvidia: NvidiaMCP | None = None
+
+
+def nvidia_status() -> dict | None:
+    """NVIDIA app MCP server (best effort): is Highlights on? Returns the status dict or None."""
+    global _nvidia
+    if _nvidia is None:
+        _nvidia = NvidiaMCP()
+    return _nvidia.status()
+
+
+@dataclass
+class Copy:
+    src: Path
+    size: int = -1
+    since: float = 0.0
+
+
+@dataclass
+class Save:
+    requested: float
+    prev: str | None
+    stems: list[str] = field(default_factory=list)
+    path: Path | None = None
+    size: int = -1
+    since: float = 0.0
+
+
+class Watcher:
+    def __init__(self, a):
+        self.a = a
+        self.raw = a.base / "raw"
+        self.obs_dir = self.raw / "obs"
+        self.obs_dir.mkdir(parents=True, exist_ok=True)
+        self.seen: set[str] = set()
+        self.copies: list[Copy] = []
+        self.saves: list[Save] = []
+        self.last_save: tuple[float, Path] | None = None  # (time, stored file) of the last finished save
+        self.to_render: set[datetime] = set()
+        self.deferred: set[datetime] = set()  # fights left for later because they need Demucs
+        self.last_activity = 0.0
+        self.game_on = False
+        self.cl = None
+        hd = gamelog.hunt_dir()
+        self.live = gamelog.LiveLog(hd / "Game.log") if hd else None
+        self.match_start = None
+        self.in_match: bool | None = None  # None = unknown (no live Game.log yet)
+        self.match_ended = 0.0
+        self.render_thread: threading.Thread | None = None
+        self.cfg_mtime = None
+        self.cfg = config.load(a.base)["watcher"]
+        self.cap = config.load(a.base)["capture"]
+        self.highlights_ok: bool | None = None  # NVIDIA Highlights usable? (None = unknown)
+        self.rec: dict | None = None        # full-match recording in progress
+        self.rec_stop_at = 0.0
+        self.reload_config()
+
+    # ---- settings (config.json, CLI flags win) --------------------------------------------------
+    def reload_config(self):
+        try:
+            m = config.path(self.a.base).stat().st_mtime
+        except OSError:
+            m = None
+        if m == self.cfg_mtime:
+            return
+        first = self.cfg_mtime is None and m is not None
+        self.cfg_mtime = m
+        full = config.load(self.a.base)
+        self.cfg, self.cap = full["watcher"], full["capture"]
+        if not first:
+            log.info("settings reloaded: render %s, settle %.0fs, OBS %s", self.render_when, self.settle,
+                     "off" if self.no_obs else "on")
+
+    @property
+    def render_when(self) -> str:
+        return "while_playing" if self.a.render_while_playing else self.cfg["render_when"]
+
+    @property
+    def settle(self) -> float:
+        return self.a.settle if self.a.settle is not None else self.cfg["settle"]
+
+    @property
+    def no_obs(self) -> bool:
+        return self.a.no_obs or not self.cfg["use_obs"]
+
+    @property
+    def keep_buffer(self) -> bool:
+        return self.a.keep_buffer or self.cfg["keep_buffer"]
+
+    # ---- OBS -----------------------------------------------------------------------------------
+    def client(self):
+        if self.cl is not None:
+            try:
+                self.cl.send("GetReplayBufferStatus", raw=True)
+                return self.cl
+            except Exception:
+                self.cl = None
+        self.cl = oc.connect()
+        return self.cl
+
+    def archive_matches(self):
+        """Keep our own match record + compressed log copies (Hunt rotates and deletes its logs)."""
+        def work():
+            try:
+                gamelog.all_matches(self.a.base / "work" / "_watcher_log_cache.json")
+            except Exception as e:
+                log.warning("match archive: %s", e)
+        threading.Thread(target=work, daemon=True).start()
+
+    @property
+    def record_matches(self) -> bool:
+        """Record whole matches (manual mode)? auto = only when NVIDIA Highlights can't make clips."""
+        mode = self.cap["record_matches"]
+        return mode == "on" or (mode == "auto" and self.highlights_ok is False)
+
+    def game_started(self):
+        log.info("Hunt is running")
+        self.archive_matches()  # Hunt has just moved the previous Game.log into LogBackups
+        st = nvidia_status()
+        # no NVIDIA app (AMD/Intel GPU) or Highlights off -> clips can't come from NVIDIA
+        self.highlights_ok = bool(st and st.get("highlightsEnabled", True))
+        if st and not st.get("highlightsEnabled", True):
+            log.warning("NVIDIA Highlights is OFF in the NVIDIA app - no clips will be made")
+        if self.record_matches:
+            log.info("full-match recording is on (%s, %s quality): mark kills in the app's match timeline",
+                     self.cap["record_matches"], self.cap["quality"])
+        if self.no_obs and not self.record_matches:
+            return
+        try:
+            self.cl = oc.ensure_running(start_replay=not self.no_obs)
+        except Exception as e:
+            log.error("OBS: %s", e)
+
+    # ---- full-match recording (manual mode) ---------------------------------------------------
+    def start_recording(self, log_start: datetime, map_id: str | None):
+        if not self.record_matches or self.rec:
+            return
+        cl = self.client()
+        try:
+            if cl is None:
+                cl = self.cl = oc.ensure_running(start_replay=not self.no_obs)
+            if cl.send("GetRecordStatus", raw=True).get("outputActive"):
+                log.warning("OBS is already recording (started by hand?) - not touching it")
+                return
+            cl.send("StartRecord", raw=True)
+            # second 0 of the file ~ now; the app's audio alignment absorbs the small start delay
+            self.rec = {"id": f"{log_start:%Y-%m-%d_%H%M%S}", "wall": datetime.now(), "log_start": log_start,
+                        "map": map_id}
+            log.info("recording the match (OBS StartRecord)")
+        except Exception as e:
+            log.error("could not start the match recording: %s", e)
+
+    def stop_recording(self, why: str):
+        rec, self.rec, self.rec_stop_at = self.rec, None, 0.0
+        if not rec:
+            return
+        try:
+            out = self.client().send("StopRecord", raw=True).get("outputPath")
+        except Exception as e:
+            log.error("could not stop the match recording: %s", e)
+            return
+        log.info("match recording stopped (%s)", why)
+        if out:
+            threading.Thread(target=self._store_recording, args=(Path(out), rec), daemon=True).start()
+
+    def _store_recording(self, src: Path, rec: dict):
+        from hunt_companion.capture import recordings
+        size, since = -1, time.time()
+        for _ in range(120):  # OBS finishes writing (mkv) a moment after StopRecord returns
+            s = src.stat().st_size if src.exists() else -1
+            if s != size:
+                size, since = s, time.time()
+            elif s > 0 and time.time() - since > 2:
+                break
+            time.sleep(0.5)
+        try:
+            dst = recordings.store(self.a.base, src, rec["id"], rec["wall"], rec["map"], rec["log_start"],
+                                      oc.OBS_ENCODERS.get(oc.gpu_vendor(), "?"), self.cap["quality"])
+            log.info("  recording -> raw\\matches\\%s (%.2f GB)", dst.name, dst.stat().st_size / 1e9)
+        except Exception as e:
+            log.error("  could not store the recording %s: %s", src, e)
+        recordings.apply_rules(self.a.base, self.cap)
+
+    def game_stopped(self):
+        log.info("Hunt closed")
+        self.in_match = None
+        self.archive_matches()
+        self.stop_recording("Hunt closed")
+        if self.no_obs or self.keep_buffer:
+            return
+        cl = self.client()
+        try:
+            if cl and cl.send("GetReplayBufferStatus", raw=True).get("outputActive"):
+                cl.send("StopReplayBuffer", raw=True)
+                log.info("replay buffer stopped")
+        except Exception as e:
+            log.warning("could not stop replay buffer: %s", e)
+
+    def request_save(self, stem: str):
+        now = time.time()
+        for s in self.saves:  # a save is already on its way: share it
+            if now - s.requested < SHARE_WINDOW:
+                s.stems.append(stem)
+                return
+        if self.last_save and now - self.last_save[0] < SHARE_WINDOW:
+            self.store_obs(self.last_save[1], stem, link=True)
+            return
+        if self.no_obs:
+            return
+        cl = self.client()
+        try:
+            if not cl or not cl.send("GetReplayBufferStatus", raw=True).get("outputActive"):
+                log.warning("  OBS replay buffer not running - NVIDIA clip only (Demucs will be used)")
+                return
+            try:
+                prev = cl.send("GetLastReplayBufferReplay", raw=True).get("savedReplayPath")
+            except Exception:
+                prev = None
+            cl.send("SaveReplayBuffer", raw=True)
+            self.saves.append(Save(now, prev, [stem]))
+            log.info("  OBS SaveReplayBuffer sent")
+        except Exception as e:
+            log.error("  OBS save failed: %s", e)
+
+    def poll_saves(self):
+        now = time.time()
+        for s in list(self.saves):
+            if now - s.requested > SAVE_TIMEOUT:
+                log.error("  OBS replay never appeared for %s", ", ".join(s.stems))
+                self.saves.remove(s)
+                continue
+            if s.path is None:
+                try:
+                    p = self.client().send("GetLastReplayBufferReplay", raw=True).get("savedReplayPath")
+                except Exception:
+                    continue
+                if not p or p == s.prev:
+                    continue
+                s.path = Path(p)
+            size = s.path.stat().st_size if s.path.exists() else -1
+            if size != s.size or size <= 0:
+                s.size, s.since = size, now
+                continue
+            if now - s.since < 1.0:
+                continue
+            first = self.store_obs(s.path, s.stems[0], link=False)
+            if not self.cfg["keep_obs_video"]:
+                strip_video(first)  # before linking, so every linked name gets the small file
+            for stem in s.stems[1:]:
+                self.store_obs(first, stem, link=True)
+            self.last_save = (s.requested, first)
+            self.saves.remove(s)
+
+    def store_obs(self, src: Path, stem: str, link: bool) -> Path:
+        dst = self.obs_dir / f"{stem}.obs.mkv"
+        if dst.exists():
+            log.info("  OBS replay already stored: %s", dst.name)
+            return dst
+        if link:
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+        else:
+            shutil.move(str(src), dst)
+        log.info("  OBS replay -> raw\\obs\\%s", dst.name)
+        return dst
+
+    # ---- NVIDIA clips --------------------------------------------------------------------------
+    def remove_original(self, src: Path) -> None:
+        """With watcher.remove_nvidia_original on, delete NVIDIA's file once raw\\ holds a copy of the same
+        size. Permanent (not the Recycle Bin): the clip itself stays in raw\\. Clips deleted in the app
+        have no copy in raw\\, so their NVIDIA file is never touched."""
+        if not self.cfg.get("remove_nvidia_original"):
+            return
+        dst = self.raw / src.name
+        try:
+            if dst.is_file() and dst.stat().st_size == src.stat().st_size > 0:
+                src.unlink()
+                log.info("  removed NVIDIA's copy: %s", src.name)
+        except OSError as e:  # NVIDIA may still hold it; the next start tries again
+            log.warning("  could not remove NVIDIA's copy of %s: %s", src.name, e)
+
+    def deleted_in_app(self) -> set[str]:
+        """Clips the user deleted in the app: don't copy them back from NVIDIA's temp folder."""
+        try:
+            return set(json.loads((self.a.base / "work" / "_app" / "deleted.json").read_text("utf-8")))
+        except (OSError, ValueError):
+            return set()
+
+    def scan(self, initial=False):
+        if not self.a.watch_dir.exists():
+            return
+        for p in self.a.watch_dir.iterdir():
+            if p.name in self.seen or not p.is_file():
+                continue
+            self.seen.add(p.name)
+            if not NAME_RE.search(p.name):  # never select clips by glob, see CLAUDE.md
+                continue
+            if initial:
+                if not (self.raw / p.name).exists() and p.name not in self.deleted_in_app():
+                    log.info("backfill (missing from raw): %s", p.name)
+                    self.copies.append(Copy(p))
+                else:
+                    self.remove_original(p)
+                continue
+            log.info("new clip: %s", p.name)
+            self.last_activity = time.time()
+            self.request_save(p.stem)
+            self.copies.append(Copy(p))
+
+    def poll_copies(self):
+        now = time.time()
+        for c in list(self.copies):
+            try:
+                size = c.src.stat().st_size
+            except FileNotFoundError:
+                log.warning("  clip vanished before it could be copied: %s", c.src.name)
+                self.copies.remove(c)
+                continue
+            if size != c.size or size == 0:
+                c.size, c.since = size, now
+                continue
+            if now - c.since < STABLE:
+                continue
+            dst = self.raw / c.src.name
+            try:
+                if not dst.exists():
+                    shutil.copy2(c.src, dst)
+                    if dst.stat().st_size != size:
+                        raise OSError("size mismatch after copy")
+                    log.info("  copied -> raw\\%s", dst.name)
+                self.remove_original(c.src)
+            except OSError as e:  # NVIDIA may still hold the file; try again later
+                log.warning("  copy failed (%s), retrying", e)
+                dst.unlink(missing_ok=True)
+                c.size = -1
+                continue
+            self.copies.remove(c)
+            self.to_render.add(clip_time(c.src.name))
+            self.last_activity = now
+
+    # ---- Game.log (match context) ---------------------------------------------------------------
+    def poll_log(self):
+        if not self.live:
+            return
+        for kind, t, mp in self.live.poll():
+            name = gamelog.MAP_NAMES.get(mp or "", mp or "?")
+            if kind == "start":
+                self.match_start = t
+                self.in_match = True
+                log.info("match started: %s", name)
+                if self.rec:  # previous match never logged an end
+                    self.stop_recording("next match started")
+                self.start_recording(t, mp)
+            elif kind == "end":
+                mins = (t - self.match_start).total_seconds() / 60 if self.match_start else 0
+                log.info("match ended: %s (%.1f min)", name, mins)
+                self.match_start = None
+                self.in_match = False
+                self.match_ended = time.time()
+                if self.rec:  # keep the moments right after the end (extraction, death aftermath)
+                    self.rec_stop_at = time.time() + REC_TAIL
+            elif kind == "death":
+                log.info("death screen (%s)", name)
+
+    # ---- rendering -----------------------------------------------------------------------------
+    def rendering(self) -> bool:
+        return bool(self.render_thread and self.render_thread.is_alive())
+
+    def maybe_render(self) -> bool:
+        """Start a render in the background when the settings allow it. True if one was started."""
+        if self.rendering() or self.copies or self.saves:
+            return False
+        pending = self.to_render | self.deferred
+        if not pending or time.time() - self.last_activity < self.settle:
+            return False
+        mode, obs_only = self.render_when, False
+        if mode == "manual":
+            self.to_render.clear()  # fights wait in the app's Clips tab until the user renders them
+            self.deferred.clear()
+            return False
+        if self.game_on and mode != "while_playing":
+            if mode != "between_matches" or not self.to_render:
+                return False  # after_hunt, or only Demucs fights left: wait until Hunt closes
+            # between matches: right after a logged match end (in the menu), OBS-track fights only
+            if self.in_match is not False or time.time() - self.match_ended < 10:
+                return False
+            obs_only, pending = True, set(self.to_render)
+        since = min(pending)
+        self.to_render.clear()
+        if not obs_only:
+            self.deferred.clear()
+        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", "--base", str(self.a.base),
+               "--since", since.isoformat(sep=" "), *(["--obs-only"] if obs_only else []), *self.a.shorts_arg]
+        log.info("rendering%s: render --since %s", " between matches (OBS tracks only)" if obs_only else "",
+                 since)
+        # while Hunt runs, render at idle priority so it never competes with the game
+        prio = subprocess.IDLE_PRIORITY_CLASS if self.game_on else subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        self.render_thread = threading.Thread(target=self._render, args=(cmd, prio, obs_only), daemon=True)
+        self.render_thread.start()
+        return True
+
+    def _render(self, cmd: list[str], prio: int, obs_only: bool):
+        try:
+            p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 encoding="utf-8", errors="replace", creationflags=prio | subprocess.CREATE_NO_WINDOW)
+            for line in p.stdout:
+                line = line.rstrip()
+                if not line or "%|" in line:  # skip demucs progress bars
+                    continue
+                if line.startswith("@@progress "):
+                    ev = json.loads(line[11:])
+                    if ev["stage"] == "deferred":
+                        self.deferred.add(datetime.strptime(ev["group"][:17], "%Y-%m-%d_%H%M%S"))
+                    elif ev["stage"] == "short":
+                        log.info("Short ready: %s (%s audio)", Path(ev["path"]).name, ev["audio"])
+                    continue
+                log.info("  | %s", line)
+            if p.wait() != 0:
+                log.error("render failed (exit %d)", p.returncode)
+            if obs_only and self.deferred:
+                log.info("%d fight(s) need Demucs: rendered after Hunt closes", len(self.deferred))
+        except Exception:
+            log.exception("render failed")
+
+    def run(self):
+        log.info("watching %s", self.a.watch_dir)
+        log.info("output    %s", self.a.base)
+        self.scan(initial=True)
+        last_game = 0.0
+        while True:
+            now = time.time()
+            if now - last_game >= GAME_POLL:
+                last_game = now
+                self.reload_config()
+                try:
+                    self.poll_log()
+                except Exception as e:  # never let log parsing stop capture
+                    log.warning("Game.log: %s", e)
+                on = self.a.assume_game or oc.process_running(oc.HUNT_EXE)
+                if on and not self.game_on:
+                    self.game_on = True
+                    self.game_started()
+                elif not on and self.game_on:
+                    self.game_on = False
+                    self.game_stopped()
+            if self.rec_stop_at and now >= self.rec_stop_at:
+                self.stop_recording("match ended")
+            self.scan()
+            self.poll_saves()
+            self.poll_copies()
+            if self.maybe_render() and self.a.exit_after_render:
+                self.render_thread.join()
+                return
+            time.sleep(POLL)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--watch-dir", type=Path, default=NV_DIR, help="NVIDIA Highlights folder")
+    ap.add_argument("--base", type=Path, default=DEFAULT_BASE, help="Hunt Clips folder (raw/, shorts/ ...)")
+    # defaults come from Hunt Clips\config.json (Settings in the app); these flags override it
+    ap.add_argument("--settle", type=float, default=None, help="seconds without new clips before rendering")
+    ap.add_argument("--render-while-playing", action="store_true", help="don't wait for Hunt to close")
+    ap.add_argument("--no-obs", action="store_true", help="don't use OBS at all (NVIDIA + Demucs only)")
+    ap.add_argument("--keep-buffer", action="store_true", help="leave the replay buffer on when Hunt closes")
+    ap.add_argument("--shorts-arg", action="append", default=[], help="extra arg for the render command (repeatable)")
+    ap.add_argument("--assume-game", action="store_true", help=argparse.SUPPRESS)  # testing without Hunt
+    ap.add_argument("--exit-after-render", action="store_true", help=argparse.SUPPRESS)
+    a = ap.parse_args()
+
+    a.base.mkdir(parents=True, exist_ok=True)
+    fmt = logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S")
+    fh = logging.handlers.RotatingFileHandler(a.base / "watcher.log", maxBytes=2_000_000, backupCount=3,
+                                              encoding="utf-8")
+    handlers: list[logging.Handler] = [fh]
+    if sys.stdout:  # None under pythonw
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        handlers.append(logging.StreamHandler(sys.stdout))
+    for h in handlers:
+        h.setFormatter(fmt)
+    logging.basicConfig(level=logging.INFO, handlers=handlers)
+
+    if not single_instance():
+        log.info("watcher already running - exiting")
+        return
+    try:
+        Watcher(a).run()
+    except KeyboardInterrupt:
+        log.info("stopped")
+    except Exception:
+        log.exception("watcher crashed")
+        raise
+
+
+if __name__ == "__main__":
+    main()

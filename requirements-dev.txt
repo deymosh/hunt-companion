@@ -1,0 +1,5 @@
+# Test and dev-tool dependencies. CI installs just these: no torch, Demucs or ffmpeg needed.
+pytest
+ruff
+numpy
+websocket-client  # tools/ui_screenshot.py (headless Edge over CDP)

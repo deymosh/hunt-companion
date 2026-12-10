@@ -1,0 +1,157 @@
+/* Music tab and licence labels.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* music */
+.music-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.music-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 120px 90px 80px;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(176, 141, 87, 0.08);
+}
+
+.music-row:hover {
+  background: rgba(176, 141, 87, 0.035);
+}
+
+.play-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bone-dim);
+  cursor: pointer;
+}
+
+.play-btn:hover,
+.play-btn[aria-pressed="true"] {
+  border-color: var(--brass);
+  color: var(--bone);
+  background: rgba(176, 141, 87, 0.1);
+}
+
+.music-name {
+  overflow: hidden;
+  color: var(--bone-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.music-meta {
+  color: var(--muted);
+  font: 12px var(--data);
+  text-align: right;
+}
+
+.music-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.music-by {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* licence: quiet for public domain / CC0, brass when the track needs a credit line */
+.music-lic {
+  justify-self: start;
+  padding: 2px 7px;
+  border: 1px solid rgba(176, 141, 87, 0.18);
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.music-lic.credit {
+  border-color: rgba(176, 141, 87, 0.5);
+  color: var(--brass);
+}
+
+.music-lic.unknown {
+  border-style: dashed;
+}
+
+.music-note {
+  margin: 0;
+  padding: 10px 12px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.music-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.music-empty .music-error {
+  color: #d08a6e;
+}
+
+.music-credit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--brass);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .music-row { grid-template-columns: 34px minmax(0, 1fr) 100px 70px; }
+  .music-row .music-meta:last-child { display: none; }
+}
+
+.music-empty {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 18px;
+  padding: 22px 18px;
+  align-items: start;
+}
+
+.music-empty h2 {
+  margin: 0 0 6px;
+  font: 400 20px var(--serif);
+  color: var(--bone);
+}
+
+.music-empty p,
+.music-empty li {
+  margin: 0 0 6px;
+  max-width: 70ch;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.music-empty ol {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+
+.music-empty .stave {
+  width: 56px;
+  height: 56px;
+  color: var(--brass-dim);
+}

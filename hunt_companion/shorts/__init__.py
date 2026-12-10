@@ -1,0 +1,35 @@
+"""Shorts: from NVIDIA clips (or marks on a full-match recording) to a finished vertical Short.
+
+The modules follow the pipeline: clips -> align -> merge -> cuts -> voices -> music -> render;
+cli drives it. This package exports what the app, the watcher and the tools use.
+"""
+from hunt_companion.ffmpeg import FFMPEG, FFPROBE, NOWIN, probe_duration, run
+from hunt_companion.shorts.clips import DEFAULT_BASE, NAME_RE, OVERLAP_GAP, REC_DIR, Clip, Group, Recording, group_clips, load_events, load_recordings, with_marks
+from hunt_companion.shorts.align import find_offset, lowpass, obs_offset, rec_audio
+from hunt_companion.shorts.music import MUSIC_EXT
+from hunt_companion.shorts.render import LAYOUTS
+
+__all__ = [
+    "FFMPEG",
+    "FFPROBE",
+    "NOWIN",
+    "probe_duration",
+    "run",
+    "DEFAULT_BASE",
+    "NAME_RE",
+    "OVERLAP_GAP",
+    "REC_DIR",
+    "Clip",
+    "Group",
+    "Recording",
+    "group_clips",
+    "load_events",
+    "load_recordings",
+    "with_marks",
+    "find_offset",
+    "lowpass",
+    "obs_offset",
+    "rec_audio",
+    "MUSIC_EXT",
+    "LAYOUTS",
+]

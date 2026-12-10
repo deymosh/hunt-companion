@@ -1,0 +1,170 @@
+/* Log drawer, toast, responsive tightening and reduced motion.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* ---------- log drawer ---------- */
+
+.drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  height: min(40vh, 300px);
+  background: #0b0908;
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.55);
+  transform: translateY(102%);
+  transition: transform 0.18s ease, visibility 0s linear 0.18s;
+  visibility: hidden;
+}
+
+.drawer.open {
+  transform: translateY(0);
+  transition: transform 0.18s ease, visibility 0s linear 0s;
+  visibility: visible;
+}
+
+.drawer-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: #100d0b;
+}
+
+.drawer-titles {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.drawer-title {
+  font: 600 12.5px var(--serif);
+  letter-spacing: 0.05em;
+  color: var(--bone-dim);
+}
+
+.drawer-sub {
+  font: 10px var(--data);
+  color: var(--muted-2);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  border-color: var(--border);
+  color: var(--bone);
+}
+
+.log-pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 9px 16px 14px;
+  overflow: auto;
+  color: #c2b69f;
+  font: 11.5px/1.6 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- toast ---------- */
+
+.toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  z-index: 70;
+  max-width: min(540px, 82vw);
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: #211a14;
+  color: var(--bone);
+  font-size: 11.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+}
+
+/* ---------- responsive tightening ---------- */
+
+@media (max-width: 1200px) {
+  #main {
+    padding: 12px 13px;
+  }
+
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 12px;
+  }
+
+  .detail-aside .group-id {
+    max-width: 230px;
+  }
+
+  .short-stage {
+    width: min(196px, 100%);
+  }
+
+  .thumb-wrap {
+    width: 94px;
+  }
+
+  .pill {
+    padding: 0 7px;
+  }
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* =====================================================================================
+   v2 components: search/filters, tally cards, skeletons, progress, pages, dialogs
+   ===================================================================================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.chip, .count, .group-id, .clip-time, .field-value, .track-vol, .frame-tag, .stats-meta, .share-pct,
+.chart-y, .match-time, .match-length, .match-stat, .drawer-sub, .job-group, .stat-value, .group-time,
+.detail-time, .num, .tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.brand h1 {
+  font-size: 17px;
+  letter-spacing: 0.06em;
+}

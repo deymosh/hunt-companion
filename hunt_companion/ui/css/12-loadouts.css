@@ -1,0 +1,315 @@
+/* Loadouts tab.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* ---------- Loadouts: a general-store requisition slip ---------- */
+.lo-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(420px, 620px) minmax(300px, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.lo-list-body {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
+.lo-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--bone-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lo-item:hover {
+  background: var(--panel-hover);
+}
+
+.lo-item.active {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  color: var(--bone);
+}
+
+.lo-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-item-cost {
+  color: var(--brass);
+  font: 13px var(--data);
+}
+
+.lo-item-sub {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lo-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lo-list .lo-muted,
+.lo-side .lo-muted {
+  margin: 0;
+  padding: 12px;
+}
+
+.lo-slip {
+  padding: 18px 20px 16px;
+}
+
+.lo-slip-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.lo-name {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--brass-dim);
+  background: none;
+  color: var(--bone);
+  font: 400 22px var(--serif);
+}
+
+.lo-name::placeholder {
+  color: var(--muted-2);
+  font-style: italic;
+}
+
+.lo-name:focus {
+  outline: none;
+  border-bottom-color: var(--brass);
+}
+
+.lo-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.lo-total-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* the one loud thing on the page: the price of a night's kit */
+.lo-total-value {
+  color: var(--brass);
+  font: 400 40px/1 var(--serif);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.lo-group {
+  padding: 12px 0 4px;
+}
+
+.lo-group + .lo-group {
+  border-top: 1px solid var(--border);
+}
+
+.lo-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.lo-group-head h3 {
+  margin: 0;
+  color: var(--bone-dim);
+  font: 400 15px var(--serif);
+}
+
+.lo-group-head span {
+  color: var(--muted);
+  font: 12px var(--data);
+}
+
+.lo-line {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 260px) minmax(12px, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.lo-line-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* dotted leader from the item to its price, like a shop ledger */
+.lo-leader {
+  align-self: end;
+  height: 1px;
+  margin-bottom: 11px;
+  background-image: radial-gradient(circle, var(--brass-dim) 0.8px, transparent 1px);
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+}
+
+.lo-price {
+  color: var(--bone-dim);
+  font: 14px var(--data);
+  text-align: right;
+}
+
+.lo-price.changed {
+  color: var(--warn);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.lo-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 4px 100px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lo-check input {
+  accent-color: var(--brass);
+}
+
+.lo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.lo-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lo-nights {
+  margin: 0;
+  padding: 4px 12px 10px;
+  list-style: none;
+}
+
+.lo-night {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(176, 141, 87, 0.08);
+}
+
+.lo-night:last-child {
+  border-bottom: 0;
+}
+
+.lo-night-date {
+  color: var(--bone-dim);
+  font: 13px var(--data);
+}
+
+.lo-night-sum {
+  grid-column: 2;
+  color: var(--bone-dim);
+  font-size: 12px;
+}
+
+.lo-night-sum b {
+  color: var(--brass);
+  font: 400 14px var(--data);
+}
+
+.lo-changes ul {
+  margin: 0;
+  padding: 4px 12px 10px;
+  list-style: none;
+}
+
+.lo-changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--bone-dim);
+  font-size: 12px;
+}
+
+.lo-changes li span:last-child {
+  color: var(--warn);
+  font-family: var(--data);
+}
+
+.lo-credit {
+  margin: 14px 1px 4px;
+  color: var(--muted-2);
+  font-size: 11px;
+}
+
+.loadouts-view code {
+  font: 12px var(--mono);
+  color: var(--bone-dim);
+}
+
+/* weapon of a fight, in the clip header */
+.fight-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.fight-weapon .select-wrap select {
+  width: 200px;
+  height: 24px;
+  font-size: 11px;
+}
+
+@media (max-width: 1300px) {
+  .lo-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .lo-side {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 820px) {
+  .lo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lo-line {
+    grid-template-columns: 72px minmax(0, 1fr) 46px;
+  }
+  .lo-leader {
+    display: none;
+  }
+  .lo-check {
+    margin-left: 80px;
+  }
+}

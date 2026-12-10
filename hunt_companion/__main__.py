@@ -1,0 +1,35 @@
+"""python -m hunt_companion <command> [options]
+
+  app        the desktop app (--tray, --browser, --port, --base)
+  watcher    background capture: OBS replay buffer, NVIDIA clips, renders
+  render     turn fights into Shorts (--dry-run, --only N, --force, --recording ID, ...)
+  matches    list the matches found in Game.log and the archive
+  obs-setup  configure OBS (HuntCompanion profile, websocket, test save)
+
+`python -m hunt_companion <command> --help` shows a command's options.
+"""
+from __future__ import annotations
+
+import importlib
+import sys
+
+COMMANDS = {
+    "app": "hunt_companion.app.server",
+    "watcher": "hunt_companion.capture.watcher",
+    "render": "hunt_companion.shorts.cli",
+    "matches": "hunt_companion.gamelog",
+    "obs-setup": "hunt_companion.capture.obs_setup",
+}
+
+
+def main() -> None:
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__.strip())
+        raise SystemExit(0 if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help") else 2)
+    name = sys.argv.pop(1)
+    sys.argv[0] = f"hunt_companion {name}"
+    importlib.import_module(COMMANDS[name]).main()
+
+
+if __name__ == "__main__":
+    main()

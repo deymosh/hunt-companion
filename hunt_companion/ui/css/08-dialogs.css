@@ -1,0 +1,106 @@
+/* Dialogs and overlays (confirm, help).
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* dialogs */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(6, 5, 4, 0.72);
+}
+
+.dialog {
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: #17130f;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog h2 {
+  margin: 0;
+  font: 400 20px var(--serif);
+  letter-spacing: 0.03em;
+  color: var(--bone);
+}
+
+.help-dialog {
+  width: 900px;
+}
+
+.help-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 26px;
+  padding: 14px 18px 18px;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.keys-group {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+  color: var(--brass);
+  font: italic 400 13px var(--serif);
+}
+
+.keys dt {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.keys dd {
+  margin: 0;
+  color: var(--bone-dim);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.confirm-dialog {
+  width: 440px;
+  padding: 18px 18px 16px;
+}
+
+.confirm-dialog p {
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-danger {
+  border-color: #a52a2a;
+  background: var(--oxblood);
+  color: #f2e5cf;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--oxblood-hi);
+}

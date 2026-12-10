@@ -1,0 +1,111 @@
+# Hunt Companion
+
+**The match history Hunt: Showdown doesn't keep.**
+
+A desktop companion for Hunt: Showdown 1896 that runs entirely on your PC. It
+records every match you play, keeps your kills, deaths and maps long after the
+game deletes its logs, tracks what your loadouts cost, and keeps each fight with
+the game, Discord and your mic on separate tracks. When a fight deserves it, one
+click turns it into a vertical Short without your friends' voices.
+
+```powershell
+.\scripts\setup.ps1
+```
+
+Then open **Hunt Companion** from the desktop or press **Ctrl+Alt+H**. Setup
+installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run again.
+
+## What it answers
+
+| Tab | What it answers |
+|-----|-----------------|
+| **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. |
+| **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
+| **Stats** | How am I doing? K/D per night and per map, session length, and a match history that survives Hunt deleting its logs. |
+| **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
+| **Music** | Which tracks can I use? Copyright-safe music with each track's licence and the credit line it needs. |
+| **Settings** | Capture, recordings, Shorts and storage, with the disk space each folder uses. |
+
+**Shorts.** Press Render on a fight and it becomes a 1080×1920 Short:
+- the fight's clips are merged and the death screen is cut;
+- the crop follows the action;
+- the audio is the game only, without voices;
+- music starts on the beat and a kill banner fades in.
+
+Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
+
+Coming next: whether you extracted, the post-match summary from one screenshot
+on a hotkey, and a map of your own marks ([roadmap](docs/roadmap.md)).
+
+## How it works
+
+Hunt has no API, so the companion builds its picture from three sources:
+
+- **Game.log**, the text log Hunt writes itself. It gives match start and end, the map,
+  region, squad size and death screens. It never logs kills.
+- **NVIDIA Highlights**, which saves a clip when you down a hunter or die. Those
+  clips are the kill and death record.
+- **OBS**, running a replay buffer with the game, Discord and mic on separate tracks.
+  When NVIDIA saves a clip, the companion saves the same moment from OBS.
+
+A small background watcher starts OBS with Hunt, collects the clips and keeps the
+archive. The app shows it all and lives in the tray.
+
+## What you can count on
+
+- **The game is never touched.** There's no memory reading and no injection, and
+  nothing comes near Easy Anti-Cheat. It only reads files Hunt and NVIDIA write to disk.
+- **Your PC is the whole system.** There's no account and nothing is uploaded. The only
+  downloads are the item list from the wiki and the starter music.
+- **Friends' voices stay out of your Shorts.** The game track is used on its own, or
+  voices are removed when there is no separate track.
+- **No other player's name is stored**, from logs or anywhere else.
+- **Your files stay yours.** Everything lives in `%USERPROFILE%\Videos\Hunt Clips`,
+  deletes go to the Recycle Bin, and setup leaves your own OBS profiles alone.
+
+## Requirements
+
+| | |
+|---|---|
+| OS | Windows 10 or 11 |
+| Game | Hunt: Showdown 1896 on Steam |
+| GPU | NVIDIA with Highlights on for automatic clips. On AMD or Intel graphics, whole matches are recorded and you mark the fights (these encoders are untested on real hardware). |
+| Disk | About 3 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
+
+Setup options: `-Gpu` (CUDA PyTorch, only for training the voice separator),
+`-NoObs`, `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`.
+
+## Documentation
+
+- [Guide](docs/guide.md): every tab, the watcher, OBS settings by hand, manual mode, the
+  command line, the item list, music and the voice separator.
+- [Internals](docs/internals.md): how it works, and the measurements behind each threshold.
+- [Roadmap](docs/roadmap.md): what's planned, and what was decided against.
+
+## Development
+
+One package, `hunt_companion/`, and every command is
+`python -m hunt_companion <app|watcher|render|matches|obs-setup>`:
+- `shorts/` is the render pipeline;
+- `capture/` holds the watcher and OBS;
+- `app/` is the desktop app, and `ui/` its pages (plain JS, no build step).
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\venv\Scripts\python.exe -m pytest -q
+.\venv\Scripts\python.exe -m ruff check --select F hunt_companion tools tests
+```
+
+The tests need no game, ffmpeg or torch. CI runs them on Windows for every push and pull request.
+
+## Legal
+
+Hunt Companion is a fan-made tool, **not affiliated with or endorsed by Crytek**.
+HUNT: Showdown 1896 and its images and audio are copyright of the Crytek group in
+the EU, U.S. and/or other territories. This repository contains no game assets,
+clips, music or scraped data: those are made or downloaded on your PC, each with its
+source and licence. The item data comes from huntshowdown.wiki.gg (CC BY-SA 4.0).
+
+Hunt Companion is MIT licensed ([LICENSE](LICENSE)). Dependencies keep their own
+licences: Demucs (MIT), PyTorch (BSD), pywebview (BSD) and numpy (BSD). FFmpeg and OBS
+(GPL) are installed separately with winget and are not bundled.

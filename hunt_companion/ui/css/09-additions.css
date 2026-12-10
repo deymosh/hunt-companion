@@ -1,0 +1,72 @@
+/* Stats additions, and the render shortcut beside the Short on wide screens.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* stats additions */
+.match-row.aborted {
+  opacity: 0.5;
+}
+
+.kind-tag {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--muted);
+  font: 10.5px var(--data);
+}
+
+.kind-tag.aborted {
+  border-style: dashed;
+}
+
+.map-table td .kd {
+  color: var(--brass);
+}
+
+@media (max-width: 1200px) {
+  .thumb-wrap {
+    width: 96px;
+  }
+
+  .skel-detail-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .help-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 18px;
+  }
+}
+
+/* render shortcut next to the Short; short + render side by side on wide screens */
+.short-actions .btn {
+  flex: 1 1 0;
+  width: auto;
+}
+
+@media (min-width: 1600px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+
+  .right-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+  }
+
+  .short-stage {
+    width: min(250px, 100%, calc((100vh - 400px) * 9 / 16));
+  }
+
+  .skel-detail-grid {
+    grid-template-columns: minmax(0, 1fr) 640px;
+  }
+}
+
+@media (min-width: 1600px) {
+  .short-actions .render-trigger {
+    display: none; /* the Render panel sits right beside it */
+  }
+}
