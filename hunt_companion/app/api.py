@@ -498,23 +498,41 @@ class App:
             self.video_probe[key] = bool(r.stdout.strip())
         return self.video_probe[key]
 
-    def obs_clip_offset(self, stem: str, src: Path) -> tuple[float, float] | None:
-        """(start of the NVIDIA clip inside the OBS replay, clip duration), cached per replay."""
+    def obs_clip_info(self, stem: str, src: Path) -> dict | None:
+        """Where the NVIDIA clip starts inside its OBS replay, its duration, the alignment's correlation
+        and the level gain (align.mix_gain), cached per replay."""
         f = self.cache / "obs" / stem / "offset.json"
         try:
             d = json.loads(f.read_text("utf-8"))
-            return d["offset"], d["dur"]
-        except (OSError, ValueError, KeyError):
+            if {"offset", "dur", "gain"} <= d.keys():
+                return d
+        except (OSError, ValueError, AttributeError):
             pass
         raw = self.raw / f"{stem}.mp4"
         c = hs.clip_from_name(raw)
         if c is None or not raw.exists():
             return None
         c.dur, c.obs = hs.probe_duration(raw), src
-        off, rho, _, _ = hs.obs_offset(c)
+        off, rho, _, track = hs.obs_offset(c)
+        gain = hs.mix_gain(hs.audio_mono(raw), track, off) if rho >= hs.OBS_MIN_CORR else 1.0
+        d = {"offset": off, "dur": c.dur, "corr": rho, "gain": round(gain, 3)}
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"offset": off, "dur": c.dur, "corr": rho}), "utf-8")
-        return off, c.dur
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d), "utf-8")
+        os.replace(tmp, f)
+        return d
+
+    def obs_level(self, stem: str) -> dict:
+        """Gain that brings the OBS Game and Discord tracks to the NVIDIA clip's level (1 when unknown)."""
+        src = self.raw / "obs" / f"{stem}.obs.mkv"
+        if Path(stem).name != stem or not src.exists():
+            return {"error": "no OBS replay for that clip"}
+        try:
+            info = self.obs_clip_info(stem, src)
+        except Exception as e:  # unreadable replay: play at its own level
+            log.warning("OBS level %s: %s", stem, e)
+            info = None
+        return {"gain": info["gain"] if info else 1.0}
 
     def obs_media(self, stem: str, name: str) -> Path | None:
         src = self.raw / "obs" / f"{stem}.obs.mkv"
@@ -535,10 +553,10 @@ class App:
         if name == "video.mp4":
             raw = self.raw / f"{stem}.mp4"
             return self.generate(out, ["-i", str(raw), "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart"])
-        span = self.obs_clip_offset(stem, src)
-        if not span:
+        info = self.obs_clip_info(stem, src)
+        if not info:
             return None
-        off, dur = span
+        off, dur = info["offset"], info["dur"]
         return self.generate(out, ["-ss", f"{max(off, 0):.3f}", "-i", str(src), "-t", f"{dur:.3f}",
                                    "-map", f"0:a:{int(m[1]) - 1}", "-c", "copy", "-movflags", "+faststart"])
 

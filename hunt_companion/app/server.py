@@ -134,6 +134,10 @@ class Handler(BaseHTTPRequestHandler):
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 res = a.recording_detail((qs.get("id") or [""])[0])
                 return self.send_json(404 if "error" in res else 200, res)
+            if path == "/api/obs-level":
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                res = a.obs_level((qs.get("stem") or [""])[0])
+                return self.send_json(404 if "error" in res else 200, res)
             if path.startswith("/media/"):
                 kind, _, rest = path[len("/media/"):].partition("/")
                 p = a.media(kind, rest)

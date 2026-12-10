@@ -7,7 +7,7 @@ short version; [internals.md](internals.md) explains how it works and why.
 
 Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can also run `venv\Scripts\pythonw.exe -m hunt_companion app` from the Hunt Companion folder, or add `--browser` to open it in your browser.
 
-- **Clips**: fights grouped by match (map and time from Game.log), with thumbnails, kill and death badges, and the NVIDIA clip. When an OBS replay exists, there's a **Tracks** player that lets you mute each of Game, Discord and Mic and set its volume. It also has a Short preview, **Render / Re-render** with a layout picker (follow, square, 4:3, stack, fit; keys 1–5), music volume and audio source, a live render log, and "Show in Explorer".
+- **Clips**: fights grouped by match (map and time from Game.log), with thumbnails, kill and death badges, and the NVIDIA clip. When an OBS replay exists, there's a **Tracks** player that lets you mute each of Game, Discord and Mic and set its volume. Game and Discord play at the NVIDIA clip's loudness (OBS records them quieter). It also has a Short preview, **Render / Re-render** with a layout picker (follow, square, 4:3, stack, fit; keys 1–5), music volume and audio source, a live render log, and "Show in Explorer".
 - The fight list has search and filters (Kills, Has Short, Has tracks, favorites). Kills show as tally marks on the thumbnail; death-only fights are greyed. Players show the frame of the event before you press play.
 - Each fight can be favorited or deleted (only the Short, or the whole fight). Deleted files go to the Recycle Bin.
 - Rendering shows its stages (align clips, remove voices with a percentage, encode) in the Render panel and in the top bar.

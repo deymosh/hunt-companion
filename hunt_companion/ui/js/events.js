@@ -254,10 +254,7 @@ function handleInput(event) {
     const mix = getMix(group, clip);
     if (!mix[index]) return;
     mix[index].volume = value;
-    const audio = document.querySelector(
-      '#sourcePanel audio[data-track-audio="' + index + '"]'
-    );
-    if (audio) audio.volume = value;
+    applyTrackLevels();
     const label = document.querySelector(
       '#sourcePanel [data-vol-label="' + index + '"]'
     );

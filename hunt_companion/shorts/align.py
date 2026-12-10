@@ -20,6 +20,21 @@ OBS_MIN_COVER = 0.9       # OBS replay must cover this fraction of the NVIDIA cl
 
 OBS_MIN_RMS = 1e-3        # track 1 quieter than ~-60 dBFS = app capture did not hook the game
 
+OBS_MAX_GAIN = 16.0      # cap on the level match below (+24 dB); measured gains are ~4.5
+
+def mix_gain(nv: np.ndarray, track: np.ndarray, offset: float, sr: int = 4000) -> float:
+    """How much louder the game sits in the NVIDIA clip than in OBS track 1 (least squares over the
+    aligned span), so the Tracks player can play OBS at the clip's level. NVIDIA records the whole
+    mix hotter: on 6 replays game and Discord were both x4.3-4.7 (~+13 dB) in the NVIDIA clip, with
+    its peaks above 0 dBFS, and the mic was absent. Clamped to [1, OBS_MAX_GAIN]."""
+    k = max(int(round(offset * sr)), 0)
+    g = track[k:k + len(nv)]
+    y = nv[:len(g)]
+    energy = float(g @ g)
+    if not len(g) or energy <= 0:
+        return 1.0
+    return float(min(max(float(y @ g) / energy, 1.0), OBS_MAX_GAIN))
+
 def audio_streams(p: Path) -> int:
     r = run([FFPROBE, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "json", str(p)])
     return len(json.loads(r.stdout).get("streams", []))
