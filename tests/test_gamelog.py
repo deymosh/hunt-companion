@@ -105,6 +105,57 @@ def test_open_match_has_no_end():
     assert m.kind == "open"
 
 
+def _ended(reason: str, death_at: str | None = None, stop_at: str | None = None) -> gamelog.Match:
+    """A match from 12:10 to 12:30 UTC that the given reasonType ended, with an optional death UI."""
+    lines = [line("12:10:00", "entering state eLS_Game(7) from eLS_Loading(12)")]
+    if death_at:
+        lines.append(line(death_at, "Starting UI state machine 'death/StateMachine'"))
+    if stop_at:
+        lines.append(line(stop_at, "Stopping UI state machine 'death/StateMachine'"))
+    lines += [line("12:30:00", f"Client_OnDisconnect(cause=1, desc='') : reasonType='{reason}'"),
+              line("12:30:00", "entering state eLS_Leaving(10) from eLS_Game(7)")]
+    (m,) = parse(lines, header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    return m
+
+
+def test_outcome_extracted_when_the_server_ends_the_mission():
+    assert _ended("MissionRequested").outcome == "extracted"
+
+
+def test_outcome_extracted_after_a_revive():
+    # downed at 12:20, back up at 12:21, out 9 minutes later
+    assert _ended("MissionRequested", "12:20:00", "12:21:00").outcome == "extracted"
+
+
+def test_outcome_died_when_the_death_ui_is_open_at_the_end():
+    assert _ended("MissionRequested", "12:29:50").outcome == "died"           # no stop line: open at the end
+    assert _ended("MissionRequested", "12:29:00", "12:29:45").outcome == "died"  # closed 15 s before the end
+
+
+def test_outcome_died_when_leaving_after_a_death():
+    assert _ended("UserRequested", "12:20:00", "12:29:58").outcome == "died"
+
+
+def test_outcome_left_alive():
+    assert _ended("UserRequested").outcome == "left"
+
+
+def test_outcome_unknown_without_a_clear_end():
+    assert _ended("GameSessionEnded").outcome is None
+    (m,) = parse(ABORTED, header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    assert m.outcome is None  # aborted
+    (m,) = parse([line("12:10:00", "entering state eLS_Game(7) from eLS_Loading(12)")],
+                 header=b"Log Started at Wed Dec  9 11:59:00 2026 (UTC+1)\n")
+    assert m.outcome is None  # no end (alt-F4)
+
+
+def test_outcome_is_in_the_json_and_survives_a_round_trip():
+    m = _ended("MissionRequested", "12:20:00", "12:21:00")
+    r = m.to_json()
+    assert r["outcome"] == "extracted"
+    assert gamelog.Match.from_json(r).outcome == "extracted"
+
+
 def test_clock_rolls_over_utc_midnight():
     clock = gamelog.Clock("Log Started at Wed Dec  9 23:00:00 2026 (UTC+0)")
     before = clock.local(23, 59, 0)

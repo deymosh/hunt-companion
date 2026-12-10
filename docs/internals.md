@@ -46,6 +46,26 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   (e.g. an EAC auth failure 3 s after load), and so does a match under 1 min with no death
   screen: both are `aborted` (listed, not counted). A match under 3 min is `short`; one with
   no end is `open`.
+- **Extracted or died** (`Match.outcome`) comes from how the match ends. Measured on 47 logs
+  (498 matches): every `UserRequested` end (312) had a death screen, and the death UI closed
+  at most 19 s before the end. You left after dying, whether or not the team was wiped, solo
+  included. In every `MissionRequested` end (177) you were alive: 88 had no death screen,
+  and in the other 89 the death UI closed 46 s to 37 min before the end. In all 89 the aim
+  line `[Cursor Info] No scopes active` shows up after that close. That line appeared in 85 %
+  of alive stretches and in none of 26 stretches with the death UI open, so you were back up.
+  The rule: `MissionRequested` is extracted unless the death UI closed less than 30 s before
+  the end (`EXTRACT_DEATH_GAP`, never seen); `UserRequested` is died, or left (alive) without
+  a death screen (never seen). `GameSessionEnded` (3), no end (alt-F4 or crash) and aborted
+  matches have no result, and the extraction rate leaves them out. On an extraction the
+  mission bag is dumped (`CMetaMissionBag state: ContentsDumped`) at the end and the leave
+  follows about 8 s later; when you leave, the leave comes first.
+- **`DidPlayerDoCoopExtraction` can't say whether you extracted.** It is a block of
+  `numPlayers: N` lines, each followed by N `player: <name> <0|1>` lines, written in pairs next
+  to a `CMetaMissionBag state: MissionStarted` line. On 47 logs: 191 blocks, all 6 to 42 min
+  into a match and none at the end, listing 1 to 8 teams, never every team. Only 108 of 500
+  matches have one, the player's own team is often missing, and its flag was never 1:
+  nothing is logged once you're out. Other teams turn 1 together after they extract. The
+  parser doesn't read these lines, so no player names are involved.
 - `region` comes from "Found region in config". `squad` is the "players in session" count
   in the menu at match start, which is the party (1 = solo). `lobby` is the highest count
   during the match. Only build 58+ logs have these lines.
