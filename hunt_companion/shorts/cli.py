@@ -94,7 +94,12 @@ def main() -> None:
 
     print("scanning clips ...")
     progress("scan")
-    events = load_events(raw)
+    try:  # Game.log decides kill/death and confirms death screens; a missing log only means less certainty
+        log_matches = gamelog.all_matches(work / "_shorts_log_cache.json")
+    except Exception as e:
+        print(f"! Game.log not readable ({e}) - kill/death from the clip names, death screens from video only")
+        log_matches = []
+    events = load_events(raw, log_matches)
     recordings = list({id(c.rec): c.rec for c in events if c.rec}.values()) or load_recordings(raw)
     groups = group_clips(events)
     if not args.all:
@@ -114,11 +119,6 @@ def main() -> None:
 
     plans = []
     todo = [g for g in groups if args.force or not (shorts / f"{g.name}.mp4").exists()]
-    try:  # Game.log confirms death screens; a missing/unreadable log just means "no confirmation"
-        log_matches = gamelog.all_matches(work / "_shorts_log_cache.json") if todo else []
-    except Exception as e:
-        print(f"! Game.log not readable ({e}) - death screens from video only")
-        log_matches = []
     for g in groups:
         if g not in todo:
             print(f"= {g.name}: exists, skipping")

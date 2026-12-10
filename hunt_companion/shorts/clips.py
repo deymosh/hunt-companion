@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from hunt_companion import gamelog
 from hunt_companion.ffmpeg import probe_duration
 
 
@@ -89,21 +90,43 @@ class Group:
         tag = {0: "death", 1: "kill", 2: "double_kill", 3: "triple_kill"}.get(kills, f"{kills}x_kill")
         return f"{self.clips[0].time:%Y-%m-%d_%H%M%S}_{tag}"
 
-def load_clips(raw: Path) -> list[Clip]:
+def name_is_kill(event: str) -> bool:
+    """Kill or death from NVIDIA's event text, only when Game.log can't tell (see mark_deaths). The
+    text is in the NVIDIA app's language; this knows Spanish ("Has matado a un cazador") and any text
+    containing "kill"."""
+    e = event.lower()
+    return "matado" in e or "kill" in e
+
+def clip_from_name(p: Path) -> Clip | None:
+    """An NVIDIA clip from its file name (time, clip number, kill from the name), else None."""
+    m = NAME_RE.search(p.name)
+    if not m:
+        return None
+    y, mo, d, h, mi, s, idx, ev = m.groups()
+    return Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx), name_is_kill(ev))
+
+def mark_deaths(clips: list[Clip], matches: list) -> None:
+    """Set kill/death from Game.log's death screens wherever a finished match covers the clip, so it
+    doesn't depend on the language of the clip name (gamelog.death_clips)."""
+    nv = [c for c in clips if not c.is_mark]
+    for c, death in zip(nv, gamelog.death_clips([(c.time, c.idx) for c in nv], matches)):
+        if death is not None:
+            c.kill = not death
+
+def load_clips(raw: Path, matches: list | None = None) -> list[Clip]:
     clips = []
     for p in sorted(raw.glob("*.mp4")):
-        m = NAME_RE.search(p.name)
-        if not m:
+        c = clip_from_name(p)
+        if c is None:
             print(f"  skip (unrecognised name): {p.name}")
             continue
-        y, mo, d, h, mi, s, idx, ev = m.groups()
-        c = Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx),
-                 kill="matado" in ev.lower() or "kill" in ev.lower())
         c.dur = probe_duration(p)
         obs = raw / "obs" / f"{p.stem}.obs.mkv"
         c.obs = obs if obs.exists() else None
         clips.append(c)
     clips.sort(key=lambda c: (c.time, c.idx))
+    if matches:
+        mark_deaths(clips, matches)
     return clips
 
 REC_DIR = "matches"        # raw/matches: full-match recordings + marks
@@ -140,9 +163,10 @@ def load_recordings(raw: Path) -> list[Recording]:
         out.append(rec)
     return out
 
-def load_events(raw: Path) -> list[Clip]:
-    """NVIDIA clips + manual marks (as zero-length pseudo clips), sorted by time."""
-    return with_marks(load_clips(raw), load_recordings(raw))
+def load_events(raw: Path, matches: list | None = None) -> list[Clip]:
+    """NVIDIA clips + manual marks (as zero-length pseudo clips), sorted by time. `matches` (Game.log)
+    decides kill/death where it covers a clip."""
+    return with_marks(load_clips(raw, matches), load_recordings(raw))
 
 def with_marks(clips: list[Clip], recordings: list[Recording]) -> list[Clip]:
     """Add manual marks as zero-length pseudo clips. A mark that repeats an NVIDIA event (same kind,

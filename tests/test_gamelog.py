@@ -177,3 +177,54 @@ def test_parse_file_handles_a_missing_header_and_broken_gzip(tmp_path):
 def test_match_round_trips_through_json():
     (m,) = parse(FULL_MATCH)
     assert gamelog.Match.from_json(m.to_json()) == m
+
+
+# ---- kill/death of NVIDIA clips from the death screens ----
+
+def _match(death_screens, end=True):
+    start = datetime(2026, 12, 8, 21, 0, 0)
+    return gamelog.Match(start, "cemetery", end=datetime(2026, 12, 8, 21, 30, 0) if end else None,
+                         death_screens=[datetime(2026, 12, 8, 21, *ms) for ms in death_screens])
+
+
+def _t(m, s):
+    return datetime(2026, 12, 8, 21, m, s)
+
+
+def test_death_clips_death_screen_at_clip_time_is_a_death():
+    out = gamelog.death_clips([(_t(10, 0), 1), (_t(12, 30), 2)], [_match([(12, 29)])])
+    assert out == [False, True]
+
+
+def test_death_clips_kill_seconds_before_a_death_stays_a_kill():
+    out = gamelog.death_clips([(_t(12, 24), 1), (_t(12, 30), 2)], [_match([(12, 30)])])
+    assert out == [False, True]
+
+
+def test_death_clips_trade_in_one_second_gives_the_death_to_the_later_clip():
+    out = gamelog.death_clips([(_t(12, 30), 73), (_t(12, 30), 74)], [_match([(12, 30)])])
+    assert out == [False, True]
+
+
+def test_death_clips_without_a_finished_match_is_unknown():
+    events = [(_t(12, 30), 1), (datetime(2026, 12, 8, 23, 0, 0), 2)]
+    assert gamelog.death_clips(events, [_match([(12, 30)], end=False)]) == [None, None]
+    assert gamelog.death_clips(events, [_match([(12, 30)])]) == [True, None]
+
+
+def test_mark_deaths_ignores_the_language_of_the_clip_name():
+    from hunt_companion import shorts as hs
+    names = ["Hunt  Showdown 2026.12.08 - 21.12.24.01.Vous avez tué un chasseur.DVR.mp4",
+             "Hunt  Showdown 2026.12.08 - 21.12.30.02.Vous êtes mort.DVR.mp4",
+             "Hunt  Showdown 2026.12.08 - 21.14.00.03.You died.DVR.mp4"]  # name says death, log says kill
+    clips = [hs.clip_from_name(Path(n)) for n in names]
+    hs.mark_deaths(clips, [_match([(12, 30)])])
+    assert [c.kill for c in clips] == [True, False, True]
+
+
+def test_clip_from_name_falls_back_to_the_name():
+    from hunt_companion import shorts as hs
+    assert hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4")).kill
+    assert hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.37.You killed a hunter.DVR.mp4")).kill
+    assert not hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.38.Has muerto.DVR.mp4")).kill
+    assert hs.clip_from_name(Path("notes.txt")) is None

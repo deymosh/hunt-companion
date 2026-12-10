@@ -152,6 +152,33 @@ class Clock:
         return self.day + timedelta(seconds=secs) + self.offset
 
 
+DEATH_CLIP_WINDOW = (-2.0, 1.0)  # s, death screen opening minus the clip's name time. Measured on 66
+                                 # clips (36 deaths): deaths at -1..0 s, the nearest kill 6 s away,
+                                 # except a trade (kill and death clips in the same second).
+
+
+def death_clips(events: list[tuple[datetime, int]], matches: list[Match]) -> list[bool | None]:
+    """Kill or death for NVIDIA clips given as (name time, clip number), from Game.log, whatever the
+    language of NVIDIA's event text. NVIDIA only clips kills and deaths, so a clip is a death when a
+    death screen opened at its time, else a kill. Each death screen claims one clip; in a trade (kill
+    and death in the same second) the death is the higher clip number, as NVIDIA saves it second.
+    True = death, False = kill, None = no finished match covers the clip (an unfinished or alt-F4'd
+    match may not have logged the death screen yet; the caller falls back to the clip name)."""
+    out: list[bool | None] = [None] * len(events)
+    lo, hi = DEATH_CLIP_WINDOW
+    for m in matches:
+        if m.end is None:
+            continue
+        inside = [i for i, (t, _) in enumerate(events) if m.contains(t)]
+        for i in inside:
+            out[i] = False
+        for a in m.death_screens:
+            cand = [i for i in inside if out[i] is False and lo <= (a - events[i][0]).total_seconds() <= hi]
+            if cand:
+                out[max(cand, key=lambda i: events[i][1])] = True
+    return out
+
+
 def parse_lines(lines, clock: Clock) -> list[Match]:
     matches: list[Match] = []
     cur: Match | None = None
