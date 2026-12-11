@@ -5,6 +5,7 @@
   render     turn fights into Shorts (--dry-run, --only N, --force, --recording ID, ...)
   matches    list the matches found in Game.log and the archive
   obs-setup  configure OBS (HuntCompanion profile, websocket, test save)
+  overlay    the status overlay (started by the watcher; --demo shows sample messages)
 
 `python -m hunt_companion <command> --help` shows a command's options.
 """
@@ -19,6 +20,7 @@ COMMANDS = {
     "render": "hunt_companion.shorts.cli",
     "matches": "hunt_companion.gamelog",
     "obs-setup": "hunt_companion.capture.obs_setup",
+    "overlay": "hunt_companion.overlay",
 }
 
 
