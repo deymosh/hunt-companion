@@ -47,6 +47,11 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TOPMOST = (
     0x80000, 0x20, 0x80, 0x08000000, 0x8)
 WDA_EXCLUDEFROMCAPTURE = 0x11
+HWND_TOPMOST, SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = -1, 0x1, 0x2, 0x10
+# Hunt's own window is always-on-top too (WS_EX_TOPMOST, checked on a borderless setup), and it
+# comes back to the front over windows shown earlier: the counter, shown once at match start,
+# ended up behind it. So the overlay puts its windows back on top this often.
+RAISE_EVERY = 1.0  # s
 
 
 def _screen_of_hunt() -> tuple[int, int, int, int]:
@@ -80,6 +85,13 @@ def _style(win: tk.Misc) -> None:
                        | WS_EX_NOACTIVATE | WS_EX_TOPMOST)
     if "--capturable" not in sys.argv:  # --capturable: for screenshots of the overlay itself
         u32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+
+
+def _raise(win: tk.Misc) -> None:
+    """Back to the top of the always-on-top windows, without taking the focus."""
+    u32 = ctypes.windll.user32
+    hwnd = u32.GetParent(win.winfo_id()) or win.winfo_id()
+    u32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
 
 
 def _toplevel(parent: tk.Tk | None, bg: str) -> tk.Tk | tk.Toplevel:
@@ -173,6 +185,7 @@ class Overlay:
         self.frame.pack(fill="both", expand=True)
         self.counter = Counter(self.root)
         self._styled = False
+        self._raised = 0.0
         self.root.after(100, self.tick)
 
     def render(self) -> None:
@@ -225,6 +238,12 @@ class Overlay:
                     self._styled = True
             else:
                 self.root.withdraw()
+        if now - self._raised >= RAISE_EVERY:
+            self._raised = now
+            if self.counter.shown:
+                _raise(self.counter.win)
+            if self.items:
+                _raise(self.root)
         if self.items:
             newest = max(t for t, _ in self.items)
             age = now - newest
