@@ -26,9 +26,11 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   match may not have logged the death yet); without one the name decides ("matado" or
   "kill").
 - **Game.log** (`<Steam>\steamapps\common\Hunt Showdown 1896\USER`, plus `LogBackups\`):
-  match start and end, map, death screens, region, party and lobby size. **It never logs
-  kills.** Line stamps are UTC, and the header holds local time and its offset.
+  match start and end, map, death screens, region, party and lobby size, and when the
+  post-match summary opens. **It never logs kills, XP or Hunt Dollars.** Line stamps are UTC, and the header holds local time and its offset.
 - **OBS** captures, for clean per-app audio.
+- **The post-match summary screen**, read with the Windows OCR: XP, Hunt Dollars, kills,
+  bounty, monsters and the other rewards (see Post-match summary).
 - The NVIDIA app's MCP server (`http://127.0.0.1:13508/mcp`): status
   (`highlightsEnabled`), current game and save instant replay, but no highlight events.
   The watcher only uses it to warn when Highlights is off. It lives in `nvcontainer.exe`
@@ -108,6 +110,112 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 - Duplicate clips: with `watcher.remove_nvidia_original`, NVIDIA's file is deleted only once
   `raw\` holds a file of the same size (permanently: the clip itself stays in `raw\`). A clip
   deleted in the app has no copy in `raw\`, so its NVIDIA file is never touched.
+
+## Post-match summary (`summary.py`, `capture/ocr.py`, `capture/hotkey.py`)
+
+Game.log never logs XP, Hunt Dollars or kills (no line in the 13 minutes around a summary
+screen carries them), so the summary page is read from a screenshot.
+
+- **When.** Game.log writes `Starting UI state machine 'post_match_summary/StateMachine'` when
+  the summary opens (17 to 30 s after the match end on 6 matches; it can open a second time a
+  few seconds later) and `Stopping ...` when the player leaves it, which can be 4 s later.
+  While Hunt runs the watcher reads Game.log every 0.5 s (the line arrived 0.4 to 1.1 s after
+  its stamp). A screenshot belongs to the last match that ended before it, at most 15 min
+  earlier and with no newer match started (`summary.pick_match`).
+- **Drawing time.** The page animates in. Measured on one extraction (frames 0.5 to 12 s after
+  the line): it fades in for about 1 s, the grid appears with its final numbers at about
+  1.5 s, the hunter and bloodline XP count up (hunter XP read 7898, then 19586, 2 s apart),
+  and the total rewards row was still empty after 12 s; its slots then fade in one by one.
+  So `summary.mode = auto` looks at the page once a second (BMP from OBS, in memory, the
+  newest two frames kept) until it is drawn (`summary.ready`: the grid's "+" signs, the XP
+  reward slot lit, and the rewards row's mean brightness within 2 % of the frame before), then
+  reads that frame once: 14 s after the line on the next extraction. If the page closes
+  first, the last frame is read: the grid numbers are kept, and a counting number only when
+  the frame before read the same (`summary.settled`). The hotkey (`summary.hotkey`, default
+  F8) reads the page now, or the first time in `hotkey` mode.
+- **Hotkey.** `RegisterHotKey` takes the key from every program, so the watcher holds it only
+  while Hunt runs and no match is being played: in a match the key stays Hunt's. F8 has no
+  default in Hunt that we know of (Hunt's own bindings are in its encrypted paks; the user
+  profile only lists changes), and NVIDIA's shortcuts all use Alt (Alt+F1 screenshot, Alt+F10
+  replay, Alt+Z overlay). Steam's screenshot key is F12.
+- **Screenshot.** OBS `GetSourceScreenshot` of the game capture source, as BMP: 0.13 s against
+  0.97 s for PNG, and the pixel checks below need raw pixels. Without OBS, a GDI copy of
+  Hunt's window (borderless only; exclusive fullscreen gives black, which is rejected).
+- **OCR.** Windows' own engine through Windows PowerShell 5.1 (`powershell.exe`, which can call
+  WinRT; Python can't without extra packages). The image goes in on stdin, and the words and
+  their boxes come back as JSON on stdout, with UTF-8 forced (the console code page garbled
+  "Botín"). The recognizer follows Hunt's text language from Game.log ("set user preferred
+  language 'spanish'" -> es-ES), else the user's profile languages.
+- **Layout, measured on 5 screenshots (1920x1080, Spanish; 3 deaths, 2 extractions).** Two
+  tabs: the summary page and "team details" (names, mission points, badges; no numbers we
+  want). Neither shows assists. The summary page has:
+  - a 2x2 grid: bounty, hunters killed, monsters, bounty tokens, each "+N" right-aligned;
+  - after an extraction, a hunter progress row (hunter XP at its right) where a death shows
+    "you died" and the hunter's name;
+  - the bloodline row (player name, bloodline XP at the right), in the same place either way;
+  - the total rewards row: six slots 132 px apart, in this order: bounty, XP (hunter plus
+    bloodline: 3156 + 2642 = 5798; after a death it equals the bloodline XP), Hunt Dollars
+    (1166 against a bounty of 409 on one extraction), Blood Bonds, battle pass points,
+    Judgment Marks. A reward the match didn't give leaves its slot empty and the others stay
+    in place.
+  The labels change with the language and the positions don't, so values are taken by
+  position (`summary.CELLS`, scaled by the screen height).
+- **OCR accuracy.** Windows OCR reads "+" as "*" or "4" and drops short numbers:
+  - Each scale missed different values (1x read all five on the first screenshot; 2.5x lost
+    the kills), so the image is read at 1, 1.5 and 2 times a 1080p-high copy and the passes
+    vote (ties go to a value read with its "+", then to the smaller one).
+  - The hunter XP row ("+3156") was missed by every full-frame pass on one extraction and read
+    at every scale once cropped, and the rewards row read "+12" as "412" until cropped. So the
+    two XP rows (right of the names, so the crops hold no names) and the rewards row are also
+    read on their own at 2x (`summary.CROPS`). Word heights on such small crops drift by up to
+    14 px between scales, so each crop's words are put on its row's centre line.
+  - A lone "+0" was never read, at any scale or contrast, so a grid cell OCR missed is checked
+    by shape: a "+" and one glyph with a single centred hole is a 0 (`capture/bitmap.py`).
+  - An empty reward slot (0 bright pixels against 150+ with an icon) means 0 of that reward,
+    once the row is drawn. The grid's "+" signs also tell the summary page from any other
+    screen. Values past `summary.BOUNDS` are dropped.
+  - Blood Bonds (orange) and Judgment Marks (grey) are single small digits in low-contrast
+    colours, and no pass read "+2", "+4" or "+7" in them, even thresholded: they are kept when
+    read, and are 0 when their slot is empty.
+  With all of this the five screenshots read right (e.g. 409 bounty, 0 kills, 15 monsters,
+  3156 hunter XP, 2642 bloodline XP, 5798 XP, $1166, 111 battle pass points), about 2 s per read.
+- **Resolution.** The first screenshot resized to 1600x900, 2560x1440 and 3840x2160 read the
+  same values. Resized to 1280x720 the "+" turns into a 4 (2 kills read as 42, dropped by the
+  bounds). Ultrawide and 16:10 screens are untested: the layout is assumed to stay centred.
+- **Privacy.** The OCR words include player names. They stay inside `_read_summary`: only the
+  numbers leave it, and the log line says how many lines were read, never what they said.
+  `data\summaries.json` holds the numbers per match id. The frames only live in memory.
+
+## Status overlay (`overlay.py`)
+
+- A separate process (`python -m hunt_companion overlay`) with two Tk windows, started by the
+  watcher while Hunt runs and `overlay.notes` or `overlay.counter` is on. Messages arrive as
+  JSON lines on its stdin; it exits when stdin closes. Notes show for 4 s and fade out over
+  0.6 s. The counter stays from match start until Game.log closes the summary screen.
+- **Placement.** Hunt's HUD keeps the top-right corner free (compass top centre, bounty and
+  clues top left, timers bottom left, health bottom centre, ammo bottom right), and NVIDIA's
+  performance overlay (FPS, latency) sits in that corner, about 60 px high at 1080p. The
+  counter starts 96 px down (scaled with the screen height), right-aligned, and the notes go
+  under it. The counter has no box: its window's background is a see-through colour key, so
+  only the tally marks and words cover the game, each with a dark rim for snow and sky.
+- **Counter.** A new NVIDIA clip during the match (or up to 30 s after its end) is a death when
+  a death screen opened within `DEATH_CLIP_WINDOW` of its name time (`gamelog.is_death_clip`),
+  else a kill. The session is one run of Hunt.
+- Win32 styles make it click-through and focus-free (`WS_EX_LAYERED | WS_EX_TRANSPARENT |
+  WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`). `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`
+  leaves it out of desktop captures: a GDI copy of the screen under it came back without it,
+  and the NVIDIA Highlights clips of three matches played with it on don't show it.
+  OBS's game capture reads the game's frames, so it never sees the window.
+- It shows over Hunt in borderless mode (`r_WindowType = 3` in `game.cfg` on the test PC).
+  Exclusive fullscreen covers every other window.
+- **Terms (checked December 2026).** The Hunt EULA (updated December 2026) bans cheats,
+  bots, scripts and getting around anti-cheat, and doesn't mention overlays, screenshots or
+  OCR. Crytek's general Terms of Service list as possible violations "tools meant to replace
+  or supplement the CRYTEK's interfaces" and software that "intercepts or collects
+  information in connection with the CRYTEK Services". That wording is broad enough to cover
+  an overlay, the summary reader and reading Game.log. No ban for a non-injected overlay is
+  on record, and Crytek support has called similar tools "use at your own risk". The overlay
+  stays off by default, shows nothing the player can't see, and never touches the game.
 
 ## Building a Short (`shorts/`)
 
