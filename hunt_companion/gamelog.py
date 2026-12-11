@@ -32,6 +32,9 @@ START_MARK = b"entering state eLS_Game(7) from eLS_Loading(12)"
 END_MARK = b"entering state eLS_Leaving(10) from eLS_Game(7)"
 DEATH_MARK = b"Starting UI state machine 'death/StateMachine'"
 DEATH_STOP = b"Stopping UI state machine 'death/StateMachine'"
+# The post-match summary screen; it opens 17-30 s after the match end (docs/internals.md).
+SUMMARY_MARK = b"Starting UI state machine 'post_match_summary/StateMachine'"
+SUMMARY_STOP = b"Stopping UI state machine 'post_match_summary/StateMachine'"
 # Every match ends with "Client_OnDisconnect(... reasonType='X')": UserRequested (you left the mission:
 # after a death, team wipe or not), MissionRequested (the server ended it: you extracted),
 # GameSessionEnded, Unknown (an error, e.g.
@@ -176,6 +179,13 @@ class Clock:
 DEATH_CLIP_WINDOW = (-2.0, 1.0)  # s, death screen opening minus the clip's name time. Measured on 66
                                  # clips (36 deaths): deaths at -1..0 s, the nearest kill 6 s away,
                                  # except a trade (kill and death clips in the same second).
+
+
+def is_death_clip(t: datetime, death_screens: list[datetime]) -> bool:
+    """A clip named at t is a death when a death screen opened within DEATH_CLIP_WINDOW of it. Used
+    live, for the overlay's counter (death_clips below decides for finished matches)."""
+    lo, hi = DEATH_CLIP_WINDOW
+    return any(lo <= (a - t).total_seconds() <= hi for a in death_screens)
 
 
 def death_clips(events: list[tuple[datetime, int]], matches: list[Match]) -> list[bool | None]:
@@ -385,7 +395,8 @@ class LiveLog:
         self.first = True  # the log that already exists at startup is read silently
 
     def poll(self) -> list[tuple[str, datetime, str | None]]:
-        """New events since the last call: ('map'|'start'|'end'|'death', local time, map id)."""
+        """New events since the last call: ('map'|'start'|'end'|'death'|'summary'|'summary_end', local
+        time, map id)."""
         try:
             stt = self.path.stat()
         except FileNotFoundError:
@@ -426,6 +437,10 @@ class LiveLog:
                 if not self.last_death or (t - self.last_death).total_seconds() > DEATH_DEDUPE:
                     events.append(("death", t, self.cur_map))
                 self.last_death = t
+            elif SUMMARY_MARK in line:
+                events.append(("summary", t, self.cur_map))
+            elif SUMMARY_STOP in line:
+                events.append(("summary_end", t, self.cur_map))
         return events
 
 

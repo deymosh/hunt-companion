@@ -279,3 +279,11 @@ def test_clip_from_name_falls_back_to_the_name():
     assert hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.37.You killed a hunter.DVR.mp4")).kill
     assert not hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.38.Has muerto.DVR.mp4")).kill
     assert hs.clip_from_name(Path("notes.txt")) is None
+
+
+def test_is_death_clip():
+    t = datetime(2026, 12, 10, 21, 0, 0)
+    deaths = [datetime(2026, 12, 10, 21, 0, 0, 500000)]
+    assert gamelog.is_death_clip(t, deaths)                                   # screen 0.5 s after the name
+    assert not gamelog.is_death_clip(datetime(2026, 12, 10, 20, 59, 50), deaths)  # a kill 10 s earlier
+    assert not gamelog.is_death_clip(t, [])
