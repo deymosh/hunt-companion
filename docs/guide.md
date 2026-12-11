@@ -24,7 +24,7 @@ The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder sho
 
 ## Match data (Game.log)
 
-Hunt has no API, and since 2024 it no longer writes match stats to `attributes.xml`. `hunt_companion/gamelog.py` reads `Game.log` and `LogBackups\*.log` from the Hunt install folder. It's read-only and safe with anti-cheat. From these logs it gets match start and end, the map, and death screens. Line times in the log are UTC, and the header holds the local start time and the UTC offset. **Kills are not logged**, so NVIDIA Highlights stays the kill trigger. Death screens also include downs where you were revived. Run `python -m hunt_companion matches` to list your matches.
+Hunt has no API, and since 2024 it no longer writes match stats to `attributes.xml`. `hunt_companion/gamelog.py` reads `Game.log` and `LogBackups\*.log` from the Hunt install folder. It's read-only and safe with anti-cheat. From these logs it gets match start and end, the map, and death screens. Line times in the log are UTC, and the header holds the local start time and the UTC offset. **Kills are not logged**, so NVIDIA Highlights stays the kill trigger, and the summary screen gives each match's kill count (see below). Death screens also include downs where you were revived. Run `python -m hunt_companion matches` to list your matches.
 
 Each match also gets the server **region**, the **squad** size (players in your party in the menu when the match started; 1 = solo) and the **lobby** size (most players seen in the session). Only logs from build 58 on have these lines, so older matches show none. No player names are ever stored.
 
@@ -33,6 +33,26 @@ Each match also gets the server **region**, the **squad** size (players in your 
 - `matches.json`: every match ever seen. A parse updates matches but never removes one, so stats survive without any log file;
 - `records.json`: your loadouts, the loadout per night and the weapon per fight;
 - `items.json`: the item list (see Loadouts).
+
+## Match summary (XP, Hunt Dollars, kills)
+
+Game.log has no XP, Hunt Dollars or kills, so the companion reads them from Hunt's summary page after each match. When the summary opens (Game.log says so), the watcher waits for the page to finish drawing (about 15 s after an extraction; it looks once a second, in memory), reads it **once** with the OCR built into Windows (nothing to install), and adds the numbers to that match: XP (hunter and bloodline), Hunt Dollars, hunters killed, bounty, monsters, battle pass points, Blood Bonds and Judgment Marks. The last two are small grey and orange digits that the OCR often misses; they're kept when read. Leaving the summary early still keeps what was already on screen. The screenshot stays in memory and is never saved; the player names on it are never kept. Stats > Matches shows the XP and Dollars columns, and a match's kills come from its summary when it was read (a small brass dot), else from the NVIDIA clips. Assists aren't on the summary screens, so they aren't read.
+
+Settings > In game:
+- **Read the match summary**: *When it opens* (default) or *Only with the key*.
+- **Summary key** (default **F8**): reads the summary page again, for example after a misread, or the first time in key-only mode. It's only taken from Hunt between matches, so in a match the key stays Hunt's. Click the key, then press the new one; Backspace turns it off. If another program already uses the key, the watcher log says so.
+
+It reads the summary page (the first tab). Measured at 900p to 4K on 16:9 screens; 720p misreads, and ultrawide screens are untested.
+
+## Overlay (off by default)
+
+Two switches in Settings > In game:
+- **Kill counter**: this match's kills as oxblood tally marks and your deaths, with the session (since Hunt started) below. It sits in the top-right corner of Hunt, under NVIDIA's FPS numbers, from match start until you leave the summary. Kills and deaths come from your NVIDIA clips as they're saved, a few seconds after the moment.
+- **Status notes**: a short note when a match starts, a clip is saved, a recording starts or stops, and when the summary is read. Each fades out after a few seconds.
+
+Both never take a click or the focus, they're left out of screen recordings (NVIDIA's clips don't show them), and they're windows of their own: nothing is drawn into the game. They need Hunt in borderless window mode, because exclusive fullscreen covers every other window.
+
+Crytek's Terms of Service word "tools meant to supplement the interfaces" broadly; the overlay and the summary reader only show and keep what you can already see, but use them at your own judgement.
 
 ## The watcher
 

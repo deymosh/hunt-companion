@@ -21,7 +21,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 |-----|-----------------|
 | **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. |
 | **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
-| **Stats** | How am I doing? K/D and extraction rate per night and per map, session length, and a match history (extracted or died) that survives Hunt deleting its logs. |
+| **Stats** | How am I doing? K/D and extraction rate per night and per map, session length, and a match history (extracted or died, XP, Hunt Dollars and kills from the summary screen) that survives Hunt deleting its logs. |
 | **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
 | **Music** | Which tracks can I use? Copyright-safe music with each track's licence and the credit line it needs. |
 | **Settings** | Capture, recordings, Shorts and storage, with the disk space each folder uses. |
@@ -34,12 +34,11 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 
 Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
 
-Coming next: the post-match summary from one screenshot on a hotkey, and a map of
-your own marks ([roadmap](docs/roadmap.md)).
+Coming next: a map of your own marks ([roadmap](docs/roadmap.md)).
 
 ## How it works
 
-Hunt has no API, so the companion builds its picture from three sources:
+Hunt has no API, so the companion builds its picture from four sources:
 
 - **Game.log**, the text log Hunt writes itself. It gives match start and end, the map,
   region, squad size and death screens. It never logs kills.
@@ -47,6 +46,8 @@ Hunt has no API, so the companion builds its picture from three sources:
   clips are the kill and death record.
 - **OBS**, running a replay buffer with the game, Discord and mic on separate tracks.
   When NVIDIA saves a clip, the companion saves the same moment from OBS.
+- **The summary screen** after each match: one screenshot, read in memory with the OCR
+  built into Windows, gives XP, Hunt Dollars and kills.
 
 A small background watcher starts OBS with Hunt, collects the clips and keeps the
 archive. The app shows it all and lives in the tray.
@@ -54,7 +55,9 @@ archive. The app shows it all and lives in the tray.
 ## What you can count on
 
 - **The game is never touched.** There's no memory reading and no injection, and
-  nothing comes near Easy Anti-Cheat. It only reads files Hunt and NVIDIA write to disk.
+  nothing comes near Easy Anti-Cheat. It only reads files Hunt and NVIDIA write to disk,
+  and one screenshot of the summary screen per match. The optional status overlay is a
+  window of its own, not drawn into the game.
 - **Your PC is the whole system.** There's no account and nothing is uploaded. The only
   downloads are the item list from the wiki and the starter music.
 - **Friends' voices stay out of your Shorts.** The game track is used on its own, or
