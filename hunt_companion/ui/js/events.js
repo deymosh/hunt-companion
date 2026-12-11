@@ -88,6 +88,14 @@ function handleClick(event) {
     case "nav-settings-retry":
       loadSettings();
       break;
+    case "capture-hotkey":
+      state.hotkeyCapture = !state.hotkeyCapture;
+      renderSettings();
+      if (state.hotkeyCapture) {
+        const btn = els.settingsView.querySelector('[data-action="capture-hotkey"]');
+        if (btn) btn.focus();
+      }
+      break;
     case "setting-layout":
       setDraft("shorts.layout", actionEl.dataset.layout);
       Array.prototype.forEach.call(els.settingsView.querySelectorAll('[data-action="setting-layout"]'), function (t) {
@@ -302,8 +310,50 @@ function overlayOpen() {
   return !els.help.hidden || !els.confirm.hidden;
 }
 
+/* The key the summary hotkey would be, from a keydown: "Ctrl+Alt+S", "F8". Same rules as
+   capture/hotkey.py: F1-F24, NumPad0-9, Insert/Delete/Home/End/PageUp/PageDown/Pause/ScrollLock,
+   or a letter/digit with Ctrl, Alt or Win. null = not usable (yet: a lone modifier). */
+function hotkeySpec(event) {
+  const code = event.code || "";
+  let key = null;
+  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) key = code;
+  else if (/^Numpad[0-9]$/.test(code)) key = "NumPad" + code.slice(6);
+  else if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (["Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Pause", "ScrollLock"].indexOf(code) >= 0) key = code;
+  if (!key) return null;
+  const mods = [];
+  if (event.ctrlKey) mods.push("Ctrl");
+  if (event.altKey) mods.push("Alt");
+  if (event.shiftKey) mods.push("Shift");
+  if (event.metaKey) mods.push("Win");
+  if (key.length === 1 && !(event.ctrlKey || event.altKey || event.metaKey)) return null;
+  return mods.concat([key]).join("+");
+}
+
 function handleKeydown(event) {
   if (event.defaultPrevented) return;
+
+  if (state.hotkeyCapture) {
+    if (["Control", "Alt", "Shift", "Meta"].indexOf(event.key) >= 0) return;
+    event.preventDefault();
+    if (event.key === "Escape") {
+      state.hotkeyCapture = false;
+    } else if (event.key === "Backspace") {
+      state.hotkeyCapture = false;
+      setDraft("summary.hotkey", "");
+    } else {
+      const spec = hotkeySpec(event);
+      if (!spec) {
+        toast("Use an F key, or a letter or digit with Ctrl or Alt.");
+        return;
+      }
+      state.hotkeyCapture = false;
+      setDraft("summary.hotkey", spec);
+    }
+    renderSettings();
+    return;
+  }
 
   if (event.key === "Escape") {
     if (closeOverlays()) {

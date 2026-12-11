@@ -626,6 +626,12 @@ function matchRowHtml(match, cutoff) {
   const minutes = maybeNum(match.minutes);
   const kills = num(match.kills);
   const deaths = num(match.deaths);
+  const read = match.summary && typeof match.summary === "object" ? match.summary : {};
+  const readKills = typeof read.kills === "number";
+  const summaryCell = function (value, cls, fmt) {
+    return '<div class="match-stat summary-val ' + cls + '">' +
+      (typeof value === "number" ? escapeHtml(fmt(value)) : '<span class="muted-dash">—</span>') + "</div>";
+  };
   const groups = Array.isArray(match.groups)
     ? match.groups.filter(function (id) {
         return typeof id === "string" && id;
@@ -677,15 +683,18 @@ function matchRowHtml(match, cutoff) {
     "</div>" +
     outcomeHtml(match) +
     '<div class="match-stat' +
-    (!noClip && kills > 0 ? " has-kills" : "") +
-    '">' +
-    (noClip ? "—" : escapeHtml(formatInt(kills))) +
+    ((!noClip || readKills) && kills > 0 ? " has-kills" : "") +
+    '"' + (readKills ? ' title="Hunters killed, from the summary screen"' : "") + ">" +
+    (noClip && !readKills ? "—" : escapeHtml(formatInt(kills))) +
+    (readKills ? '<span class="from-summary" aria-hidden="true"></span>' : "") +
     "</div>" +
     '<div class="match-stat' +
     (!noClip && deaths > 0 ? " has-deaths" : "") +
     '">' +
     (noClip ? "—" : escapeHtml(formatInt(deaths))) +
     "</div>" +
+    summaryCell(typeof read.xp_total === "number" ? read.xp_total : read.xp, "xp", formatInt) +
+    summaryCell(read.dollars, "dollars", function (v) { return "$" + formatInt(v); }) +
     '<div class="match-clips">' +
     (noClip
       ? '<span class="no-clip-tag">no clip data</span>'
@@ -715,6 +724,8 @@ function statsMatchesHtml(model) {
     '<div class="match-head-row">' +
     "<span>Date</span><span>Map</span><span>Length</span><span>Result</span>" +
     '<span class="num">Kills</span><span class="num">Deaths</span>' +
+    '<span class="num" title="XP earned (hunter and bloodline), from the summary screen">XP</span>' +
+    '<span class="num" title="Hunt Dollars, from the summary screen">Dollars</span>' +
     "<span>Clips</span>" +
     "</div>" +
     '<div class="match-list">' +

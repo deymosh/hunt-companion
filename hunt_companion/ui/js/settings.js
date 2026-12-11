@@ -104,6 +104,20 @@ function renderSettings() {
       sel("capture.keep_after_cut", cap.keep_after_cut, [["fights", "Keep 30 s around each fight"], ["all", "Keep the whole match"]], 240)) +
     settingRow("Delete unmarked recordings after", "Matches you never marked.", numInput("capture.keep_days", cap.keep_days, "1", "days")) +
     settingRow("Space for recordings", "The oldest go first beyond this (never one with fights still to cut).", numInput("capture.max_gb", cap.max_gb, "10", "GB"));
+  const sum = c.summary || { mode: "auto", hotkey: "F8" };
+  const ov = c.overlay || { notes: false, counter: false };
+  const keyLabel = state.hotkeyCapture ? "Press a key…" : sum.hotkey || "Off";
+  const inGameRows =
+    settingRow("Read the match summary", "XP, Hunt Dollars, kills, bounty and monsters, read from the summary page into the match. One screenshot per summary, read in memory; player names are never kept.",
+      sel("summary.mode", sum.mode, [["auto", "When it opens"], ["hotkey", "Only with the key"]], 170)) +
+    settingRow("Summary key", "Reads the summary page again (or the first time, with Only with the key). Only taken from Hunt between matches. Click, then press the key; Backspace turns it off.",
+      '<button type="button" class="key-capture' + (state.hotkeyCapture ? " listening" : "") + (sum.hotkey ? "" : " off") +
+      '" data-action="capture-hotkey" aria-label="Summary key: ' + escapeHtml(keyLabel) + '">' + escapeHtml(keyLabel) + "</button>") +
+    settingRow("Kill counter", "This match's kills as tally marks and your deaths, with the session below, in the top-right corner of Hunt under NVIDIA's performance numbers. From match start until the summary closes. Counted from your NVIDIA clips.",
+      switchHtml("overlay.counter", ov.counter)) +
+    settingRow("Status notes", "A short note when a match starts, a clip is saved or the summary is read. Each fades out after a few seconds.",
+      switchHtml("overlay.notes", ov.notes)) +
+    '<p class="setting-foot">Both are windows of their own over Hunt: they never take a click and are left out of recordings. They need Hunt in borderless window mode.</p>';
   const saveText = { saved: "All changes saved", dirty: "Unsaved changes", saving: "Saving…", error: "Could not save" }[state.configSaved] || "";
 
   els.settingsView.innerHTML =
@@ -134,11 +148,15 @@ function renderSettings() {
     "</section>" +
     '<section class="panel settings-panel"><div class="panel-head"><h2>Capture</h2><p>Whole-match recordings</p></div>' +
     captureRows + "</section>" +
+    '<div class="settings-col">' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>In game</h2><p>Summary screen and overlay</p></div>' +
+    inGameRows + "</section>" +
     '<section class="panel settings-panel"><div class="panel-head"><h2>App</h2><p>Window and notifications</p></div>' +
     settingRow("Closing the window keeps Hunt Companion in the tray", "Quit from the tray icon.", switchHtml("app.close_to_tray", c.app.close_to_tray)) +
     settingRow("Notify me when a Short is ready", "Click the notification to open the fight.", switchHtml("app.notify_shorts", c.app.notify_shorts)) +
     settingRow("Start in the tray when I sign in", "Adds a shortcut to your Startup folder.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
     "</section>" +
+    "</div>" +
     '<section class="panel settings-panel storage-wide"><div class="panel-head"><h2>Storage</h2><p>Everything lives in Hunt Clips</p></div>' +
     '<div id="storageBox">' + storageHtml() + "</div></section>" +
     "</div>";
