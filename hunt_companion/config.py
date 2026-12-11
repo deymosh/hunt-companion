@@ -49,6 +49,22 @@ DEFAULTS: dict = {
         "keep_days": 7.0,          # recordings with no marks are deleted after this many days
         "max_gb": 100.0,           # oldest recordings are deleted beyond this total
     },
+    "summary": {
+        # auto: read the summary screen once when Game.log says it opened | hotkey: only on the hotkey
+        "mode": "auto",
+        # pressed on Hunt's post-match summary screen: one screenshot, read with the Windows OCR into
+        # the match (XP, Hunt Dollars, kills, assists). Registered only while Hunt runs and no match
+        # is being played, so in a match the key stays Hunt's. "" = off.
+        "hotkey": "F8",
+    },
+    "overlay": {
+        # see-through windows over Hunt (borderless window mode), never taking a click:
+        # notes: match start, clips saved, recording state and the summary, each fading out
+        "notes": False,
+        # counter: this match's kills (oxblood tally marks) and deaths, and the session's, from the
+        # NVIDIA clips; shown from match start until the summary closes
+        "counter": False,
+    },
     "app": {
         "close_to_tray": True,     # closing the window keeps Hunt Companion in the tray
         "notify_shorts": True,     # toast when a new Short is ready
@@ -61,6 +77,7 @@ CHOICES = {("shorts", "layout"): ("square", "4x3", "stack", "follow", "fit"),
            ("shorts", "separator"): ("htdemucs_ft", "huntvoice"),
            ("watcher", "render_when"): ("manual", "after_hunt", "between_matches", "while_playing"),
            ("capture", "record_matches"): ("auto", "on", "off"),
+           ("summary", "mode"): ("auto", "hotkey"),
            ("capture", "quality"): ("high", "balanced", "small"),
            ("capture", "keep_after_cut"): ("fights", "all")}
 RANGES = {("shorts", "music_vol"): (0.0, 1.0), ("shorts", "pre_roll"): (3.0, 60.0),
@@ -101,6 +118,9 @@ def validate(cfg: dict) -> dict:
                     v = str(v)
                     if (sec, k) in CHOICES and v not in CHOICES[(sec, k)]:
                         v = d
+                if (sec, k) == ("summary", "hotkey") and v:
+                    from hunt_companion.capture.hotkey import normalize
+                    v = normalize(v)
             except (TypeError, ValueError):
                 v = d
             s[k] = v
