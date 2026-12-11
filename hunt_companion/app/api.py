@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from hunt_companion import config
 from hunt_companion import gamelog
+from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
@@ -381,24 +382,33 @@ class App:
                               "-q:v", "3"])
 
     def match_stats(self) -> dict:
-        """Per-match stats from Game.log + NVIDIA clips (kills only exist as clips)."""
+        """Per-match stats from Game.log, NVIDIA clips and the summary screens read (summary.py).
+        A match's kills come from its summary screen when it was read, else from its kill clips."""
         clips = self.clips()
         groups = hs.group_clips(clips)
+        summaries = summary.load(self.data_dir)
         out = []
         totals = {"matches": 0, "kills": 0, "death_screens": 0, "deaths": 0, "minutes": 0.0, "maps": {},
-                  "aborted": 0, "short": 0, "extracted": 0, "died": 0}
+                  "aborted": 0, "short": 0, "extracted": 0, "died": 0, "xp": 0, "dollars": 0, "summaries": 0}
         for m in self.matches.get():
             mc = [c for c in clips if m.contains(c.time)]
             kills, deaths = sum(c.kill for c in mc), sum(not c.kill for c in mc)
+            read = {k: v for k, v in summaries.get(m.id, {}).items() if k in summary.FIELDS}
+            if "kills" in read:
+                kills = read["kills"]
             mins = m.minutes
             gids = [g.name for g in groups if m.contains(g.clips[0].time) and any(c.kill for c in g.clips)]
             out.append({**m.to_json(), "minutes": round(mins, 1) if mins is not None else None, "kills": kills,
-                        "deaths": deaths, "groups": gids, "has_clips": bool(mc)})
+                        "deaths": deaths, "groups": gids, "has_clips": bool(mc), "summary": read or None})
             if m.kind == "aborted":  # failed join / error: not a match you played
                 totals["aborted"] += 1
                 continue
             totals["short"] += m.kind == "short"
             totals["matches"] += 1
+            if read:
+                totals["summaries"] += 1
+                totals["xp"] += read.get("xp_total", read.get("xp", 0))
+                totals["dollars"] += read.get("dollars", 0)
             totals["kills"] += kills
             totals["deaths"] += deaths
             totals["death_screens"] += len(m.death_screens)
@@ -439,8 +449,8 @@ class App:
         first_clip = clips[0].time.isoformat() if clips else None
         return {"matches": out, "totals": totals, "sessions": sorted(sessions.values(), key=lambda s: s["night"]),
                 "clips_since": first_clip,
-                "note": "Kills and deaths come from your NVIDIA clips, so they only start when clip capture "
-                        "began. Failed joins are listed but not counted."}
+                "note": "Kills come from the summary screen when it was read, else from your NVIDIA clips; "
+                        "deaths come from the clips. Failed joins are listed but not counted."}
 
     # ---- generated media (cached) -------------------------------------------------------------
     def generate(self, out: Path, cmd: list[str]) -> Path | None:

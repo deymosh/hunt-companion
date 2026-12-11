@@ -124,3 +124,81 @@
     padding: 0 8px;
   }
 }
+
+/* Settings > In game: the summary key, drawn as the keycap it is */
+.key-capture {
+  min-width: 64px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: #15110e;
+  color: var(--bone);
+  font: 14px/1 var(--data);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.key-capture:hover {
+  border-color: var(--brass-dim);
+  background: var(--panel-hover);
+}
+
+.key-capture:focus-visible {
+  outline: 1px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.key-capture.off {
+  color: var(--muted);
+}
+
+.key-capture.listening {
+  border-color: var(--brass);
+  color: var(--brass);
+  background: var(--panel-raised);
+}
+
+/* Stats > Matches: XP and Hunt Dollars from the summary screen */
+.match-stat.summary-val {
+  color: var(--bone-dim);
+}
+
+.match-stat.summary-val.dollars {
+  color: var(--brass);
+}
+
+.match-stat .from-summary {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-left: 4px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.match-head-row,
+.match-row {
+  grid-template-columns: 132px minmax(120px, 1.4fr) 62px 76px 50px 50px 60px 60px minmax(140px, 1.5fr);
+}
+
+@media (max-width: 1200px) {
+  .match-head-row,
+  .match-row {
+    grid-template-columns: 124px minmax(110px, 1.3fr) 58px 72px 44px 44px 54px 54px minmax(130px, 1.5fr);
+  }
+}
+
+.match-clips {
+  padding-left: 10px;
+}
+
+.setting-foot {
+  margin: 0;
+  padding: 10px 12px 12px;
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.45;
+}

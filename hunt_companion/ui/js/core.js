@@ -59,6 +59,7 @@ const state = {
   config: null,
   configDraft: null,
   configSaved: "saved",
+  hotkeyCapture: false,
   configChoices: {},
   disk: null,
   music: null,
