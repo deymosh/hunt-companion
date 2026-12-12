@@ -48,10 +48,12 @@ WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TOPM
     0x80000, 0x20, 0x80, 0x08000000, 0x8)
 WDA_EXCLUDEFROMCAPTURE = 0x11
 HWND_TOPMOST, SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = -1, 0x1, 0x2, 0x10
-# Hunt's own window is always-on-top too (WS_EX_TOPMOST, checked on a borderless setup), and it
-# comes back to the front over windows shown earlier: the counter, shown once at match start,
-# ended up behind it. So the overlay puts its windows back on top this often.
-RAISE_EVERY = 1.0  # s
+# Hunt sets its window always-on-top whenever it gets the focus (and clears it when it loses it), so
+# after an alt-tab it is above the overlay. Moving the overlay back on top in the z-order isn't
+# enough in borderless: the window was in front again but not drawn over the game. Drawing it again
+# and showing it again was what made it visible (tested in game, see docs/internals.md). So the
+# overlay redraws and raises its windows this often.
+REFRESH_EVERY = 1.0  # s
 
 
 def _screen_of_hunt() -> tuple[int, int, int, int]:
@@ -115,6 +117,7 @@ class Counter:
         self.cv.pack()
         self.shown = False
         self.styled = False
+        self.last: dict | None = None
 
     def _text(self, x, y, text, color, size, anchor="e"):
         for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):  # a dark rim keeps it legible on snow or sky
@@ -152,6 +155,7 @@ class Counter:
             x += 4 * step + gap
 
     def set(self, c: dict | None) -> None:
+        self.last = c
         if not c:
             self.win.withdraw()
             self.shown = False
@@ -238,11 +242,15 @@ class Overlay:
                     self._styled = True
             else:
                 self.root.withdraw()
-        if now - self._raised >= RAISE_EVERY:
+        if now - self._raised >= REFRESH_EVERY:
             self._raised = now
             if self.counter.shown:
+                self.counter.set(self.counter.last)
                 _raise(self.counter.win)
             if self.items:
+                if not changed:
+                    self.render()
+                    self.root.deiconify()
                 _raise(self.root)
         if self.items:
             newest = max(t for t, _ in self.items)
