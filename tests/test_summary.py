@@ -165,6 +165,79 @@ def test_bitmap_shapes():
     assert [bitmap.is_zero(x) for x in b] == [False, True, False]
 
 
+# Simple stroke digits, 8x15 (the 1 is 4 wide): only the traits bitmap.digit reads (holes, a narrow
+# 1, a 5's upper-left stroke, a 7 that leans left) match Hunt's number font.
+TOP, MID, LEFT, RIGHT, BOTH = "########", "########", "##......", "......##", "##....##"
+DIGITS = {
+    "0": [TOP] + [BOTH] * 13 + [TOP],
+    "1": ["..##", ".###", "####"] + ["..##"] * 12,
+    "2": [TOP] * 2 + [RIGHT] * 5 + [MID] + [LEFT] * 5 + [TOP] * 2,
+    "3": [TOP] * 2 + [RIGHT] * 5 + [MID] + [RIGHT] * 5 + [TOP] * 2,
+    "4": [".....##."] * 3 + ["...####."] * 2 + ["..##.##."] * 5 + [TOP] * 2 + [".....##."] * 3,
+    "5": [TOP] * 2 + [LEFT] * 5 + [MID] + [RIGHT] * 5 + [TOP] * 2,
+    "6": [TOP] * 2 + [LEFT] * 5 + [MID] + [BOTH] * 5 + [TOP] * 2,
+    "7": [TOP] * 2 + [RIGHT] * 3 + [".....##."] * 3 + ["....##.."] * 3 + ["...##..."] * 4,
+    "8": [TOP] * 2 + [BOTH] * 5 + [MID] + [BOTH] * 5 + [TOP] * 2,
+    "9": [TOP] * 2 + [BOTH] * 5 + [MID] + [RIGHT] * 5 + [TOP] * 2,
+}
+
+
+def glyph(px, x, y, art, v=230, w=1920, k=1):
+    """Draw ASCII art ('#' = ink) with its top-left corner at x, y, each cell k x k pixels."""
+    for r, row in enumerate(art):
+        for c, ch in enumerate(row):
+            if ch == "#":
+                fill(px, x + c * k, y + r * k, x + (c + 1) * k, y + (r + 1) * k, v, w)
+
+
+def value(px, x, y, text, v=230, w=1920, k=1):
+    """'+N' as it sits in a reward slot: a 7x7 "+" centred on the digits' row, 3 px gaps."""
+    fill(px, x, y + 6 * k, x + 7 * k, y + 8 * k, v, w)
+    fill(px, x + 3 * k, y + 3 * k, x + 4 * k + k, y + 10 * k, v, w)
+    x += 10 * k
+    for ch in text:
+        glyph(px, x, y, DIGITS[ch], v, w, k)
+        x += (len(DIGITS[ch][0]) + 3) * k
+
+
+def test_digit_shapes():
+    px = canvas(200, 20)
+    for i, d in enumerate("0123456789"):
+        glyph(px, 2 + i * 12, 2, DIGITS[d], w=200)
+    b = bitmap.blobs(bitmap.Bitmap(bmp(px, 200, 20)).gray(0, 0, 200, 20))
+    assert [bitmap.digit(x) for x in b] == list(range(10))
+
+
+def test_shape_value_reads_grey_judgment_marks():
+    px = canvas()
+    value(px, 888, 828, "4", v=150)  # Judgment Marks: small grey digits the OCR misses
+    value(px, 756, 828, "1203", v=200)
+    img = bitmap.Bitmap(bmp(px))
+    assert summary.shape_value(img, "judgment_marks") == 4
+    assert summary.shape_value(img, "battle_pass") == 1203
+    assert summary.shape_value(img, "dollars") is None  # nothing there
+
+
+def test_shape_value_scales_up_not_down():
+    px = canvas(3840, 2160)
+    value(px, 888 * 2, 828 * 2, "96", v=150, w=3840, k=2)
+    assert summary.shape_value(bitmap.Bitmap(bmp(px, 3840, 2160)), "judgment_marks", 2.0) == 96
+    px = canvas(1280, 720)
+    value(px, 592, 552, "4", v=150, w=1280)
+    assert summary.shape_value(bitmap.Bitmap(bmp(px, 1280, 720)), "judgment_marks", 720 / 1080) is None
+
+
+def test_parse_fills_reward_values_ocr_missed():
+    px = canvas()
+    grid(px)
+    fill(px, 320, 820, 346, 850)    # xp slot icon: the rewards row is drawn
+    fill(px, 848, 820, 874, 850)    # judgment marks icon
+    value(px, 888, 828, "9", v=150)
+    ocr_pass = page([word("+565", 360, 835), word("+565", 920, 662, True)])
+    out = summary.parse([ocr_pass], bmp(px))
+    assert out["judgment_marks"] == 9 and out["xp_total"] == 565
+
+
 def test_describe():
     assert summary.describe({"xp": 4325, "dollars": 312, "kills": 1, "bounty": 9}) == "4,325 XP  $312  1 kill"
     assert summary.describe({"kills": 0}) == "0 kills"
