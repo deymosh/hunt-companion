@@ -113,11 +113,11 @@ function renderSettings() {
     settingRow("Summary key", "Reads the summary page again (or the first time, with Only with the key). Only taken from Hunt between matches. Click, then press the key; Backspace turns it off.",
       '<button type="button" class="key-capture' + (state.hotkeyCapture ? " listening" : "") + (sum.hotkey ? "" : " off") +
       '" data-action="capture-hotkey" aria-label="Summary key: ' + escapeHtml(keyLabel) + '">' + escapeHtml(keyLabel) + "</button>") +
-    settingRow("Kill counter", "This match's kills as tally marks and your deaths, with the session below, in the top-right corner of Hunt under NVIDIA's performance numbers. From match start until the summary closes. Counted from your NVIDIA clips.",
+    settingRow("Kill counter", "This match's kills as tally marks and your deaths, with the session below, in the top-right corner of Hunt under NVIDIA's performance numbers. From match start until the summary closes. Counted from your NVIDIA clips, then corrected from the summary.",
       switchHtml("overlay.counter", ov.counter)) +
     settingRow("Status notes", "A short note when a match starts, a clip is saved or the summary is read. Each fades out after a few seconds.",
       switchHtml("overlay.notes", ov.notes)) +
-    '<p class="setting-foot">Both are windows of their own over Hunt: they never take a click and are left out of recordings. They need Hunt in borderless window mode.</p>';
+    overlayFoot();
   const saveText = { saved: "All changes saved", dirty: "Unsaved changes", saving: "Saving…", error: "Could not save" }[state.configSaved] || "";
 
   els.settingsView.innerHTML =
@@ -161,6 +161,19 @@ function renderSettings() {
     '<div id="storageBox">' + storageHtml() + "</div></section>" +
     "</div>";
   els.settingsView.scrollTop = scroll;
+}
+
+// Hunt's window mode comes from its game.cfg (status.hunt_window). Fullscreen is exclusive: no other
+// window can show over the game, so the overlay would show nothing.
+function overlayFoot() {
+  const hw = state.status && state.status.hunt_window;
+  if (hw && hw.exclusive) {
+    return '<p class="setting-foot warn" role="note">Hunt is set to <b>Fullscreen</b>, which covers every other window, so neither can show in game. ' +
+      "In Hunt's video settings, pick <b>Fullscreen borderless</b>.</p>";
+  }
+  const mode = hw && hw.name ? " Hunt is set to " + escapeHtml(hw.name) + "." : "";
+  return '<p class="setting-foot">Both are windows of their own over Hunt: they never take a click and are left out of recordings. ' +
+    "They show in every window mode but Fullscreen." + mode + "</p>";
 }
 
 const STORAGE_PARTS = [

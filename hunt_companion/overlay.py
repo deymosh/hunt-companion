@@ -12,7 +12,8 @@ It is a separate process with normal top-level windows. It never hooks into the 
 rendering or reads the game in any way, and it only shows what the companion already knows.
 The windows ask Windows to leave them out of screen captures (WDA_EXCLUDEFROMCAPTURE), so
 desktop recorders don't record them; OBS's game capture reads the game's own frames.
-It needs Hunt in borderless window mode: an exclusive fullscreen game covers every other window.
+It shows in every Hunt window mode but Fullscreen (r_WindowType 3), which is exclusive and covers
+every other window.
 """
 from __future__ import annotations
 

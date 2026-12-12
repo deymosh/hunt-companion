@@ -94,6 +94,7 @@ class App:
                              name="nvidia status")
         self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json"), 30.0, [], name="Game.log")
         self.recordings = Cached(self._recordings, 10.0, [], name="recordings")
+        self.window_type = Cached(gamelog.hunt_window_type, 5.0, None, name="game.cfg")
         self.disk = Cached(self._disk, 20.0, None, background=True, name="disk usage")
         self.favorites = JsonSet(self.cache / "favorites.json")
         self.deleted = JsonSet(self.cache / "deleted.json")  # NVIDIA names the watcher must not backfill
@@ -156,10 +157,18 @@ class App:
     def watcher_running(self) -> bool:
         return mutex_exists("Global\\hunt-companion-watcher")
 
+    def _hunt_window(self) -> dict | None:
+        """Hunt's window mode from game.cfg: {'type', 'name', 'exclusive'}, None if unknown."""
+        t = self.window_type.get()
+        if t is None:
+            return None
+        return {"type": t, "name": gamelog.WINDOW_TYPES.get(t), "exclusive": t == gamelog.EXCLUSIVE_WINDOW_TYPE}
+
     def status(self) -> dict:
         procs = self.procs.get()
         return {
             "hunt_running": oc.HUNT_EXE.lower() in procs,
+            "hunt_window": self._hunt_window(),
             "watcher": {"running": self.watcher_running(), "log": self.watcher_log()},
             "obs": self.obs.get(),
             "nvidia": self.nvidia.get(),

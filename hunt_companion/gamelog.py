@@ -154,6 +154,29 @@ def hunt_dir() -> Path | None:
     return None
 
 
+# r_WindowType in Hunt's game.cfg, measured by switching the mode in Hunt's video settings and
+# reading the file (docs/internals.md, Status overlay). Only Fullscreen (3) is exclusive: Windows
+# reports a D3D full-screen app then, and no other window can show over the game.
+WINDOW_TYPES = {0: "Windowed", 1: "Borderless", 2: "Fullscreen borderless", 3: "Fullscreen"}
+EXCLUSIVE_WINDOW_TYPE = 3
+WINDOW_TYPE_RE = re.compile(r"^\s*r_WindowType\s*=\s*(\d+)", re.M)
+
+
+def window_type(cfg_text: str) -> int | None:
+    """Hunt's window mode (a WINDOW_TYPES key) from game.cfg's text, None if it isn't set."""
+    m = WINDOW_TYPE_RE.search(cfg_text)
+    return int(m.group(1)) if m else None
+
+
+def hunt_window_type() -> int | None:
+    """Hunt's window mode from its game.cfg (next to Game.log), None if Hunt isn't found."""
+    d = hunt_dir()
+    try:
+        return window_type((d / "game.cfg").read_text("utf-8", "replace")) if d else None
+    except OSError:
+        return None
+
+
 class Clock:
     """Turns '<HH:MM:SS>' UTC stamps into local datetimes, following midnight rollovers."""
 

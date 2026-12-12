@@ -222,8 +222,13 @@ screen carries them), so the summary page is read from a screenshot.
   borderless it stayed invisible over the game. Redrawing it (same content) and showing it
   again brought it back, and so did hiding and showing it, without taking the focus from Hunt. So once a second the
   overlay redraws, shows and raises its windows.
-- It shows over Hunt in borderless mode (`r_WindowType = 3` in `game.cfg` on the test PC).
-  Exclusive fullscreen covers every other window.
+- **Window modes.** Switching the mode in Hunt's video settings and reading `game.cfg` (next to
+  Game.log) gave `r_WindowType` 0 Windowed (a title bar, 1936x1100 outer at 1080p), 1
+  Borderless and 2 Fullscreen borderless (both a 1920x1080 `WS_POPUP` window), 3 Fullscreen.
+  Only 3 is exclusive: there `SHQueryUserNotificationState` says
+  `QUNS_RUNNING_D3D_FULL_SCREEN` (3), against `QUNS_BUSY` (2) in the others, and the window
+  isn't a popup. No other window shows over exclusive fullscreen, so Settings > In game reads
+  `r_WindowType` (`gamelog.hunt_window_type`) and says so when it is 3.
 - **Terms (checked December 2026).** The Hunt EULA (updated December 2026) bans cheats,
   bots, scripts and getting around anti-cheat, and doesn't mention overlays, screenshots or
   OCR. Crytek's general Terms of Service list as possible violations "tools meant to replace

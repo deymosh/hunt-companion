@@ -287,3 +287,11 @@ def test_is_death_clip():
     assert gamelog.is_death_clip(t, deaths)                                   # screen 0.5 s after the name
     assert not gamelog.is_death_clip(datetime(2026, 12, 10, 20, 59, 50), deaths)  # a kill 10 s earlier
     assert not gamelog.is_death_clip(t, [])
+
+
+def test_window_type_from_game_cfg():
+    cfg = "sys_spec = 0\nr_Width = 1920\nr_Height = 1080\nr_WindowType = 3\nsys_maxfps = 0\n"
+    assert gamelog.window_type(cfg) == gamelog.EXCLUSIVE_WINDOW_TYPE
+    assert gamelog.window_type(cfg.replace("= 3", "= 2")) == 2
+    assert gamelog.WINDOW_TYPES[2] == "Fullscreen borderless"
+    assert gamelog.window_type("r_Width = 1920\n") is None
