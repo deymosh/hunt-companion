@@ -648,6 +648,8 @@ class Watcher:
         if self.summary_busy:
             return
         self.summary_busy = True
+        # the screenshots are in memory from here on, so the player can leave the summary screen
+        self.show("Summary captured", "info", "you can leave the screen, reading it now")
         threading.Thread(target=self._read_summary, args=(frames,), daemon=True).start()
 
     def _ocr_lang(self) -> str:
