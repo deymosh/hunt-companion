@@ -206,6 +206,12 @@ screen carries them), so the summary page is read from a screenshot.
   leaves it out of desktop captures: a GDI copy of the screen under it came back without it,
   and the NVIDIA Highlights clips of three matches played with it on don't show it.
   OBS's game capture reads the game's frames, so it never sees the window.
+- **After an alt-tab.** Hunt sets `WS_EX_TOPMOST` on its window when it gets the focus and
+  clears it when it loses it, so on the way back it lands above the overlay. Raising the
+  overlay with `SetWindowPos(HWND_TOPMOST)` put it back in front in the z-order, but in
+  borderless it stayed invisible over the game. Redrawing it (same content) and showing it
+  again brought it back, and so did hiding and showing it, without taking the focus from Hunt. So once a second the
+  overlay redraws, shows and raises its windows.
 - It shows over Hunt in borderless mode (`r_WindowType = 3` in `game.cfg` on the test PC).
   Exclusive fullscreen covers every other window.
 - **Terms (checked December 2026).** The Hunt EULA (updated December 2026) bans cheats,
