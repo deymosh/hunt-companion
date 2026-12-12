@@ -292,6 +292,16 @@ def settled(values: dict, before: dict) -> dict:
     return {f: v for f, v in values.items() if f in STATIC or before.get(f) == v}
 
 
+def correct_counter(kd: dict, values: dict) -> dict:
+    """The overlay counter after its match's summary was read. Kills come from NVIDIA clips, which
+    NVIDIA sometimes doesn't save; the summary's "hunters killed" is the match's real count, so it
+    replaces the clip count and the session total moves by the difference."""
+    if "kills" not in values:
+        return kd
+    diff = values["kills"] - kd.get("kills", 0)
+    return {**kd, "kills": values["kills"], "session_kills": max(0, kd.get("session_kills", 0) + diff)}
+
+
 def describe(values: dict) -> str:
     """'4,325 XP  $312  3 kills' for the fields that were read."""
     parts = []

@@ -47,7 +47,7 @@ It reads the summary page (the first tab). Measured at 900p to 4K on 16:9 screen
 ## Overlay (off by default)
 
 Two switches in Settings > In game:
-- **Kill counter**: this match's kills as oxblood tally marks and your deaths, with the session (since Hunt started) below. It sits in the top-right corner of Hunt, under NVIDIA's FPS numbers, from match start until you leave the summary. Kills and deaths come from your NVIDIA clips as they're saved, a few seconds after the moment.
+- **Kill counter**: this match's kills as oxblood tally marks and your deaths, with the session (since Hunt started) below. It sits in the top-right corner of Hunt, under NVIDIA's FPS numbers, from match start until you leave the summary. Kills and deaths come from your NVIDIA clips as they're saved, a few seconds after the moment. NVIDIA sometimes doesn't save a clip, so once the summary is read its "hunters killed" replaces the match's kill count, and the session total follows.
 - **Status notes**: a short note when a match starts, a clip is saved, a recording starts or stops, and when the summary is read. Each fades out after a few seconds.
 
 Both never take a click or the focus, they're left out of screen recordings (NVIDIA's clips don't show them), and they're windows of their own: nothing is drawn into the game. They need Hunt in borderless window mode, because exclusive fullscreen covers every other window.
