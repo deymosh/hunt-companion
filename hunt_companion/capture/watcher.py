@@ -700,6 +700,9 @@ class Watcher:
             else:
                 summary.save(self.a.base / "data", match.id, values, taken)
                 self.show("Summary saved", "ok", summary.describe(values))
+                if not self.in_match:  # the counter still holds this match
+                    self.kd = summary.correct_counter(self.kd, values)
+                    self.send_counter()
         except Exception as e:
             log.error("summary: %s", e)
             self.show("Couldn't read the summary", "warn", str(e)[:80])

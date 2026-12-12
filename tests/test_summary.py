@@ -238,6 +238,14 @@ def test_parse_fills_reward_values_ocr_missed():
     assert out["judgment_marks"] == 9 and out["xp_total"] == 565
 
 
+def test_correct_counter_from_summary_kills():
+    kd = {"kills": 1, "deaths": 1, "session_kills": 5, "session_deaths": 2}
+    assert summary.correct_counter(kd, {"kills": 3}) == {"kills": 3, "deaths": 1, "session_kills": 7,
+                                                         "session_deaths": 2}  # NVIDIA missed two clips
+    assert summary.correct_counter(kd, {"xp": 900}) is kd
+    assert summary.correct_counter({"kills": 4, "session_kills": 2}, {"kills": 0})["session_kills"] == 0
+
+
 def test_describe():
     assert summary.describe({"xp": 4325, "dollars": 312, "kills": 1, "bounty": 9}) == "4,325 XP  $312  1 kill"
     assert summary.describe({"kills": 0}) == "0 kills"
