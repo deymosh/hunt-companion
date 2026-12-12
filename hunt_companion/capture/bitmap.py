@@ -138,6 +138,44 @@ def is_plus(b: Blob) -> bool:
     return (cx, cy) in b.pixels and sum(c in b.pixels for c in corners) <= 1
 
 
+def digit(b: Blob) -> int | None:
+    """The digit a blob of Hunt's number font shows, or None if it doesn't look like one.
+    Measured on the rewards row at 1080p (docs/internals.md): every digit is 15-16 px tall, a 1 is
+    4 px wide, the others 7-11. The holes tell most apart: two = 8; one = 0 (nearly full height), 9
+    (top), 4 (middle) or 6 (bottom). Without a hole: 1 (narrow), 5 (a stroke down the left of the
+    upper part), 7 (no ink at the bottom right), 2 (ink in the left half of the lower part), else 3."""
+    ratio = b.h / max(1, b.w)
+    if not 1.2 <= ratio <= 5.0 or b.h < 7:
+        return None
+    hs = holes(b)
+    if len(hs) == 2:
+        return 8
+    if len(hs) > 2:
+        return None
+    if hs:
+        _, y0, _, y1 = hs[0]
+        if y1 - y0 >= 0.6 * b.h:
+            return 0
+        if y0 < 0.22 * b.h:
+            return 9
+        if y0 > 0.45 * b.h:
+            return 6
+        return 4
+    if ratio >= 2.8:
+        return 1
+
+    def ink(fx0: float, fx1: float, fy0: float, fy1: float) -> bool:
+        return any(fx0 * b.w <= x - b.x0 < fx1 * b.w and fy0 * b.h <= y - b.y0 < fy1 * b.h for x, y in b.pixels)
+
+    if ink(0, 0.35, 0.15, 0.4):
+        return 5
+    if not ink(0.6, 1, 0.7, 1):
+        return 7
+    if ink(0, 0.5, 0.6, 0.8):
+        return 2
+    return 3
+
+
 def is_zero(b: Blob) -> bool:
     """A '0': taller than wide, one hole that fills most of its height around the middle. A 6, 9 or
     8 has its hole(s) above or below the middle, a 4 a small one."""

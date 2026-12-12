@@ -174,9 +174,19 @@ screen carries them), so the summary page is read from a screenshot.
   - An empty reward slot (0 bright pixels against 150+ with an icon) means 0 of that reward,
     once the row is drawn. The grid's "+" signs also tell the summary page from any other
     screen. Values past `summary.BOUNDS` are dropped.
-  - Blood Bonds (orange) and Judgment Marks (grey) are single small digits in low-contrast
-    colours, and no pass read "+2", "+4" or "+7" in them, even thresholded: they are kept when
-    read, and are 0 when their slot is empty.
+  - Judgment Marks are small grey digits (luma peaking at 152 on a background under 30). No OCR
+    pass read "+2", "+4", "+7" or "+9" in them, at any scale, thresholded, cropped and enlarged
+    4x, or repeated three times on a line. The battle pass points (orange, peak 204) read
+    fine. On three more summaries (no Blood Bonds in any) OCR also once dropped "+775" (XP).
+  - So a rewards row value OCR missed is read by shape (`summary.shape_value`): the "+", then
+    the run of 15 px glyphs after it (the next slot's icon is 31 px tall), thresholded at 55% of
+    the brightest pixel near the "+". Each glyph is classified by `bitmap.digit`: the holes tell
+    8 (two), 0 (one, nearly full height), 9 (top), 4 (middle) and 6 (bottom), and without a hole
+    a 1 is narrow (4 px wide against 7-11), a 5 has a stroke down the left of its upper part, a 7
+    no ink at the bottom right, a 2 ink in the left half of its lower part, and the rest are 3.
+    On the three summaries every value of the rewards row (all ten digits) read right by shape,
+    also resized to 1440p and 2160p. Resized to 900p and 720p it misread a digit (4 as 6, 2 as
+    5), so below 1080p shape reading is off.
   With all of this the five screenshots read right (e.g. 409 bounty, 0 kills, 15 monsters,
   3156 hunter XP, 2642 bloodline XP, 5798 XP, $1166, 111 battle pass points), about 2 s per read.
 - **Resolution.** The first screenshot resized to 1600x900, 2560x1440 and 3840x2160 read the

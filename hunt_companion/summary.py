@@ -135,6 +135,50 @@ def _slot_empty(img: Bitmap, field: str, u: float, ox: float) -> bool:
     return sum(v > 140 for row in g for v in row) < SLOT_LIT * u * u
 
 
+# Rewards row values the OCR missed are read by shape. Windows OCR never read a lone grey "+4" or
+# "+9" (Judgment Marks) on 3 summaries, at any scale, contrast or crop, and once dropped "+775"
+# (XP). The value is a "+" and a run of digit glyphs 15 px tall (1080p) starting at its cell's
+# left edge; the next slot's icon is taller or further away, so the run ends there.
+ROW_VALUES = {f: x for f, side, x, y in CELLS if y == 835}
+GLYPH_H = 15        # px (1080p)
+GLYPH_GAP = 6       # px (1080p) at most between two digits of one value
+SHAPE_LEVEL = 0.55  # of the brightest pixel near the "+": the ink threshold (grey text peaks at 152)
+# The real strips rescaled read right at 1080p, 1440p and 2160p, but 900p and 720p misread a digit
+# (4 as 6, 2 as 5): the glyphs are too small for the hole and stroke rules, so smaller screens
+# keep the OCR alone.
+SHAPE_MIN_U = 1.0
+
+
+def shape_value(img: Bitmap, field: str, u: float = 1.0, ox: float = 0.0) -> int | None:
+    """A rewards row value read from its pixels: "+" then digits (bitmap.digit), or None."""
+    if u < SHAPE_MIN_U - 0.01:
+        return None
+    x = round(ox + (ROW_VALUES[field] - 6) * u)
+    y, w, h = round(815 * u), round(110 * u), round(40 * u)
+    g = img.gray(x, y, w, h)
+    if not g or not g[0]:
+        return None
+    head = max(max(r[:round(30 * u)]) for r in g)
+    if head < 60:
+        return None
+    bs = [b for b in bitmap.blobs(g, max(40, round(head * SHAPE_LEVEL)), max(2, round(3 * u * u)))
+          if b.h >= 4 * u]
+    i = next((i for i, b in enumerate(bs) if bitmap.is_plus(b)), None)
+    if i is None:
+        return None
+    lo, hi = (GLYPH_H - 3) * u, (GLYPH_H + 3) * u
+    digits, prev = [], bs[i]
+    for b in bs[i + 1:]:
+        if not lo <= b.h <= hi or b.x0 - prev.x1 > GLYPH_GAP * u:
+            break
+        d = bitmap.digit(b)
+        if d is None:
+            return None
+        digits.append(d)
+        prev = b
+    return int("".join(map(str, digits))) if digits else None
+
+
 def crops(image: bytes) -> list[tuple[bytes, int, int, int]]:
     """(BMP, x, y, height) of each CROPS part of a screenshot, in its own pixels."""
     try:
@@ -229,6 +273,11 @@ def parse(results: list[Result] | Result, image: bytes | None = None) -> dict:
                 for f in ("bounty", "dollars", "blood_bonds", "battle_pass", "judgment_marks"):
                     if f not in out and _slot_empty(img, f, u, ox):
                         out[f] = 0
+                for f in ROW_VALUES:
+                    if f not in out:
+                        v = shape_value(img, f, u, ox)
+                        if v is not None:
+                            out[f] = v
     return {f: v for f, v in out.items() if f in BOUNDS and 0 <= v <= BOUNDS[f]}
 
 
