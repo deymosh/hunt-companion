@@ -9,8 +9,7 @@ def test_default_roots_are_split(tmp_path):
     d = appdirs.resolve(None, media, app)
     assert (d.raw, d.shorts, d.music) == (media / "raw", media / "shorts", media / "music")
     assert d.config == app / "config.json"
-    assert (d.data, d.work, d.models, d.training, d.logs) == (
-        app / "data", app / "work", app / "models", app / "training", app / "logs")
+    assert (d.data, d.work, d.logs) == (app / "data", app / "work", app / "logs")
     assert d.app_cache == app / "work" / "_app"
     assert not d.explicit and d.base is None and d.base_args() == []
 

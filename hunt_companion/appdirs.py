@@ -3,9 +3,9 @@
 - media (%USERPROFILE%\\Videos\\Hunt Clips): raw\\ (NVIDIA clips, OBS replays, match recordings
   and their marks), shorts\\, music\\, obs_buffer\\ (OBS's recording path, set by obs-setup).
 - app (%LOCALAPPDATA%\\HuntCompanion): config.json, data\\ (match archive, records, summaries,
-  items, map images), work\\ (render work and the app's caches), models\\, training\\, logs\\.
-  None of it is meant for browsing, and keeping it out of Videos keeps caches and models out
-  of the player's video library and its backups.
+  items, map images), work\\ (render work and the app's caches), logs\\. None of it is meant for
+  browsing, and keeping it out of Videos keeps caches out of the player's video library and its
+  backups.
 
 `--base DIR` (test instances, tools) keeps one flat root: both parts in DIR. The app passes its
 `--base` on to the render child and to a watcher it starts, so they all agree on the paths.
@@ -74,14 +74,6 @@ class Dirs:
     @property
     def app_cache(self) -> Path:
         return self.work / "_app"
-
-    @property
-    def models(self) -> Path:
-        return self.app / "models"
-
-    @property
-    def training(self) -> Path:
-        return self.app / "training"
 
     @property
     def logs(self) -> Path:
