@@ -71,6 +71,12 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 - `region` comes from "Found region in config". `squad` is the "players in session" count
   in the menu at match start, which is the party (1 = solo). `lobby` is the highest count
   during the match. Only build 58+ logs have these lines.
+- **The map is all Game.log says about place.** On 106 logs (Game.log, LogBackups and the
+  archive) the only level ids were `cemetery` (348 loads), `civilwar` (270), `colorado` (225),
+  `creek` (224) and `shooting` (the shooting range, 2). There are no compound names,
+  coordinates or bosses; every `position = [x, y]` line (509) is a UI widget at `[0, 0]`, and
+  words like "clue" or "boss" only appear in chat lines, which carry player names and are
+  never read.
 - Stats group matches by "night" (06:00 to 06:00), because calendar days split sessions.
 - Hunt rotates its logs and an uninstall deletes them, so `archive_logs` keeps a gzip copy
   of every finished log in `data\logs`, and `data\matches.json` keeps every match ever
@@ -312,3 +318,24 @@ per fight and sticky. `sep_eval.py` installs a run only when game SI-SDR ≥ bas
 - `data\records.json` holds loadouts, the loadout per night and the weapon per fight.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs
   each refresh against the previous file.
+
+## Map layer (`maps.py`, `ui/js/map.js`, `tools/map_images.py`)
+
+- **Images.** The wiki has a blank 2048×2048 PNG per map (`File:Map <name> Blank.png`), the
+  same square as the in-game map without labels. Its file pages carry `{{License|game}}`
+  ("owned by Crytek and/or its licensors"), not CC BY-SA like the wiki's text, so the images
+  are downloaded onto the user's PC and never committed. The wiki's CDN serves an optimised
+  copy: on all four maps the served bytes hash differently from the API's `sha1`, at the
+  same pixel size. So a download is checked by content (PNG signature, the IHDR size the API
+  states, at least 1 MB), and the API `sha1` is kept in `<id>.source.json` as the revision:
+  a map is downloaded again only when the wiki's upload changes.
+- **Positions** are fractions (0..1) of the square map, so marks fit any copy of the image.
+  The UI scales the sheet with a CSS transform and counter-scales each mark (`--inv`), so
+  marks keep their size at every zoom.
+- **Fan sites.** Checked for map data: none has a data licence. huntshowdownravenhq.com (its
+  footer credits Crytek for the art and grants nothing), hunt.kamille.ovh (public JSON, 32
+  point categories) and beforethehunt.com (robots.txt disallows `/api/`) are linked to, never
+  scraped. A compilation of positions is protected in the EU (database right) even where
+  single facts are not, so their data needs the owner's permission. huntshowdownravenhq.com
+  has one maps page with a map picker, so the app links to that page for every map.
+- The app opens external pages only by key (`maps.LINKS`), never a URL sent by the page.

@@ -13,6 +13,7 @@ Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can 
 - Rendering shows its stages (align clips, remove voices with a percentage, encode) in the Render panel and in the top bar.
 - **Stats**: totals, per-map numbers with K/D and extraction rate, matches per night (06:00 to 06:00), a K/D trend with one row per night and a session summary (matches, time, kills/deaths, maps), plus a match history from Game.log where each match reads Extracted or Died (a dash when the log has no clear end, e.g. after alt-F4 or a crash). The extraction rate counts only matches with a known result. Failed joins are listed but not counted; matches under 3 minutes are tagged "short".
 - **Matches** (manual mode): full-match recordings on a timeline. Mark kills and deaths (or fix ones NVIDIA missed), then render the marked fights like any other.
+- **Map** (key P): the four maps with your own marks: spawns, clues, tools, supply, fights and notes. Pick a category on the right, then click the map; click a mark to name it, change its category or delete it, and drag your own marks to move them. Scroll or **+**/**−** to zoom, drag to move around. Each category can be hidden, and the shared layer (marks that come with the app) can be switched off. A map name in Stats > Matches, or the Map button on a match recording, opens that map for that match: new marks are linked to it and its fights are ringed. "ravenhq map" opens huntshowdownravenhq.com's map in your browser. See Map layer below.
 - **Loadouts** (key O): build a loadout from the item list as a requisition slip with its total cost, tag which loadout you used on which night, and see the prices that changed since the last item update. Each fight header has a weapon select ("won with").
 - **Music**: the tracks in `music\`, with a preview player, how many Shorts use each, and each track's licence. CC BY tracks have a **Copy credit** button (put it in the Short's description), and fights list the credit they need. "Download the starter pack" fetches the default tracks.
 - **Settings** (saved in `Hunt Clips\config.json`, read by the renderer and the watcher): default layout, kill banner on/off, music volume, seconds kept before and after, audio source, when the watcher renders (manual by default; or after Hunt closes, between matches, or right away), removing NVIDIA's copy of each clip, OBS on/off, **Capture** (full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
@@ -32,7 +33,8 @@ Each match also gets the server **region**, the **squad** size (players in your 
 - `logs\<name>.<size>.log.gz`: a compressed copy of every finished log (about 10× smaller), re-parsed when the parser learns something new;
 - `matches.json`: every match ever seen. A parse updates matches but never removes one, so stats survive without any log file;
 - `records.json`: your loadouts, the loadout per night and the weapon per fight;
-- `items.json`: the item list (see Loadouts).
+- `items.json`: the item list (see Loadouts);
+- `map_points.json` and `maps\`: your map marks and the map images (see Map layer).
 
 ## Match summary (XP, Hunt Dollars, kills)
 
@@ -92,6 +94,13 @@ Without NVIDIA Highlights (AMD/Intel GPU, or Highlights off) there's nothing to 
 ## Item list and loadouts
 
 `tools\hunt_items.py` builds `data\items.json` (weapons and variants, tools, consumables, traits, ammo, with prices) from the [Hunt: Showdown wiki](https://huntshowdown.wiki.gg) API. Wiki text is CC BY-SA 4.0; the source and licence are stored in the file. API responses are cached in `data\_wiki_cache`, so re-runs are cheap; `--refresh` fetches again. Each run diffs the prices against the previous file and stores the result as `price_changes` (changed, new and removed items). When nothing changed, the last change set is kept, so the app keeps showing what changed in the last patch.
+
+## Map layer
+
+- **Images**: `tools\map_images.py` (run by setup; the Map tab has the same button) downloads the four blank maps (2048 px PNG, about 25 MB) from the [wiki](https://huntshowdown.wiki.gg/wiki/Maps) into `data\maps\<level id>.png`, with a `.source.json` beside each. The wiki's file pages say the maps are Crytek's art, so they stay on your PC. Re-runs only download a map the wiki has re-uploaded. Your own image works too: put it in `data\maps` named after the level id (`cemetery` Stillwater Bayou, `civilwar` Lawson Delta, `creek` DeSalle, `colorado` Mammon's Gulch), square and covering the whole map.
+- **Your marks**: `data\map_points.json`, written atomically. Positions are fractions of the map from its top-left corner, so they fit any copy of the image. A mark has a category, an optional name, and, for marks placed from a match, that match's id. Nothing about other players is stored.
+- **Shared marks**: `hunt_companion\data\map_points.json` comes with the app under CC0. They are placed by hand from the in-game map, never copied from fan sites. To add some, mark them in the app and use "Copy my marks as shared points" (it leaves out fights, matches and dates), then paste them into that file.
+- Game.log only says which map a match was on, so marks always come from you.
 
 ## Music
 
