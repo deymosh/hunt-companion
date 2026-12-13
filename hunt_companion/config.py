@@ -17,16 +17,14 @@ DEFAULTS: dict = {
         "music_vol": 0.35,         # 0..1, ducked under the game audio
         "pre_roll": 14.0,          # s kept before the first kill
         "post_roll": 3.5,          # s kept after the last event
-        "audio": "auto",           # auto (OBS track, else Demucs) | demucs | keep (mixed, with voices)
+        "audio": "auto",           # auto (OBS game track, else the original mix) | music (music only) | keep (original mix, voices included)
         "overlay": "kills",        # kills: brass KILL / DOUBLE KILL banner | off
-        "separator": "htdemucs_ft",  # voice removal model when Demucs is needed | huntvoice (fine-tuned)
     },
     "watcher": {
         # when the watcher renders new fights:
         #   manual           never: fights wait in the app until you press Render
         #   after_hunt       wait until Hunt closes (lightest while playing)
-        #   between_matches  after each match ends: fights with OBS tracks (NVENC only, no Demucs);
-        #                    fights that need Demucs still wait until Hunt closes
+        #   between_matches  after each match ends: every pending fight renders then
         #   while_playing    as soon as a fight settles, even mid-match (--render-while-playing)
         "render_when": "manual",
         "settle": 60.0,            # s without new clips before a fight counts as finished
@@ -71,9 +69,8 @@ DEFAULTS: dict = {
     },
 }
 CHOICES = {("shorts", "layout"): ("square", "4x3", "stack", "follow", "fit"),
-           ("shorts", "audio"): ("auto", "demucs", "keep"),
+           ("shorts", "audio"): ("auto", "music", "keep"),
            ("shorts", "overlay"): ("kills", "off"),
-           ("shorts", "separator"): ("htdemucs_ft", "huntvoice"),
            ("watcher", "render_when"): ("manual", "after_hunt", "between_matches", "while_playing"),
            ("capture", "record_matches"): ("auto", "on", "off"),
            ("summary", "mode"): ("auto", "hotkey"),

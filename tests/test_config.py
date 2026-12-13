@@ -54,6 +54,18 @@ def test_invalid_choices_fall_back_to_defaults():
     assert cfg["capture"]["quality"] == "balanced"
 
 
+def test_old_demucs_audio_value_falls_back_to_auto():
+    cfg = config.validate({"shorts": {"audio": "demucs", "layout": "square", "overlay": "off"}})
+    assert cfg["shorts"]["audio"] == "auto"
+    assert cfg["shorts"]["layout"] == "square"      # the other settings are kept as they were
+    assert cfg["shorts"]["overlay"] == "off"
+
+
+@pytest.mark.parametrize("mode", ["auto", "music", "keep"])
+def test_audio_modes_are_valid(mode):
+    assert config.validate({"shorts": {"audio": mode}})["shorts"]["audio"] == mode
+
+
 @pytest.mark.parametrize("value, expected", [
     (True, True), (False, False), ("true", True), ("off", False), ("yes", True), (0, False), (1, True),
 ])

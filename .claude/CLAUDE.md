@@ -5,7 +5,7 @@ own match archive and stats, fights captured with separate game/Discord/mic trac
 loadouts with their cost. Shorts are a feature on top: a fight becomes a vertical Short when
 the user presses Render (automatic rendering is opt-in). Everything runs on the player's PC
 with free tools, adds no watermark, uses only copyright-safe music and keeps teammates'
-voices (Discord, mic) out of the Shorts.
+voices (Discord, mic) out of the Shorts that OBS recorded (without OBS, the NVIDIA mix stays).
 
 Read before changing anything: `README.md` and `docs/guide.md` (what the user sees), `docs/internals.md`
 (how it works and the measurements behind each threshold), `docs/roadmap.md` (planned work).
@@ -20,7 +20,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   (tool lookup, `NOWIN`, `run`), `paths.py` (checkout paths, `command()` for child processes).
 - `shorts/`: the render pipeline in order: `clips` (names, recordings, marks, grouping) ->
   `align` (audio offsets, OBS track 1) -> `merge` (one video per fight) -> `cuts` (death
-  screens, black tail, kept segments) -> `voices` (Demucs) -> `music` (tempo, beat, pick) ->
+  screens, black tail, kept segments) -> `voices` (audio source: OBS track, else the original mix, or music only) -> `music` (tempo, beat, pick) ->
   `render` (layouts, banner, encoder, final ffmpeg) -> `follow` (follow crop); `cli` drives it.
   `shorts/__init__.py` exports the API the app, watcher and tools use (`hs.X`).
 - `capture/`: `watcher` (background capture and render queue), `obs` (launch OBS, encoder
@@ -32,19 +32,19 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   files load in number order, which is the cascade: never move a rule to an earlier file.
 - `tools/`: `hunt_items.py` (item list from the wiki), `map_images.py` (blank maps from the
   wiki, Crytek's art: user's PC only), `music_pack.py` (starter music),
-  `sep_*.py` (voice separator fine-tuning), `ui_screenshot.py` / `screen_shot.py`
+  `ui_screenshot.py` / `screen_shot.py`
   (screenshots), `make_icon.py`.
 - `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `start_watcher.bat`,
   `stop_watcher.bat`. `tests/`: pytest, pure logic only. CI: `.github/workflows/ci.yml`.
 - User data never lives in the repo. `appdirs.py` resolves two roots, and no other file builds
   them: media `Videos\Hunt Clips` (`raw`, `shorts`, `music`, `obs_buffer`; Videos from the
-  known folder) and app `%LOCALAPPDATA%\HuntCompanion` (`config.json`, `data`, `work`,
-  `models`, `training`, `logs`). `--base DIR` puts both in one folder and is passed on to
+  known folder) and app `%LOCALAPPDATA%\HuntCompanion` (`config.json`, `data`, `work`, `logs`).
+  `--base DIR` puts both in one folder and is passed on to
   child processes (`Dirs.base_args`).
 
 ## Commands
 
-- Setup: `.\scripts\setup.ps1` (idempotent; `-Gpu`, `-NoObs`, `-NoStartup`, `-NoMusic`, `-NoItems`, `-NoMaps`).
+- Setup: `.\scripts\setup.ps1` (idempotent; `-NoObs`, `-NoStartup`, `-NoMusic`, `-NoItems`, `-NoMaps`).
 - Checks: `venv\Scripts\python.exe -m pytest -q` and `venv\Scripts\python.exe -m ruff check --select F hunt_companion tools tests`.
 - App: `venv\Scripts\pythonw.exe -m hunt_companion app` (`--browser`, `--tray`, `--port`, `--base`).
   A second instance with the same `--base` only focuses the running one (mutex); test
@@ -57,8 +57,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - Screenshots: `tools\ui_screenshot.py` (headless Edge, muted, `--js` steps, prints JS errors);
   `tools\screen_shot.py` for native chrome, tray and toasts. Before/after shots go to
   `%LOCALAPPDATA%\HuntCompanion\work\_ui_review\<topic>\{before,after}`.
-- Python is the venv's 3.12. The system Python is too new for PyTorch, and torch/torchaudio
-  stay pinned at 2.5.1 because newer torchaudio breaks Demucs' audio saving.
+- Python is the venv's 3.12, installed by setup.
 
 ## Code conventions
 
@@ -128,9 +127,6 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   this made ffmpeg overwrite two backup clips.
 - Paths contain spaces and a double space (`Hunt  Showdown`). Quote them, and use
   `-LiteralPath` in PowerShell.
-- Demucs names output folders after the input stem, so inputs are copied to unique
-  names (`work\_demucs\in\<group>.wav`). Model file names must not contain `-`
-  (Demucs reads it as a checksum).
 - OBS audio tracks are not sample-aligned with each other (~10 ms), so never sum them.
   Align track 1 alone.
 - With ffmpeg `-copyts`, an output `-t` counts from 0 and cuts everything. Use an input `-to`.

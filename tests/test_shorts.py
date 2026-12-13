@@ -137,3 +137,20 @@ def test_mix_gain_is_clamped():
     assert hs.mix_gain(np.ones(4000), track, 0.0) == OBS_MAX_GAIN
     assert hs.mix_gain(np.ones(4000) * 0.0001, track, 0.0) == 1.0
     assert hs.mix_gain(np.ones(10), np.zeros(10), 0.0) == 1.0
+
+
+@pytest.mark.parametrize("mode, clean, has_music, expected", [
+    ("keep", True, True, "mix"),
+    ("keep", True, False, "mix"),
+    ("keep", False, False, "mix"),
+    ("music", True, True, "music"),
+    ("music", False, True, "music"),
+    ("music", True, False, None),
+    ("music", False, False, None),
+    ("auto", True, True, "obs"),
+    ("auto", True, False, "obs"),
+    ("auto", False, True, "mix"),
+    ("auto", False, False, "mix"),
+])
+def test_audio_source(mode, clean, has_music, expected):
+    assert hs.audio_source(mode, clean, has_music) == expected

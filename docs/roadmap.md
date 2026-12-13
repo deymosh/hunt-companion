@@ -11,11 +11,7 @@ The work, in order. Each item names what it needs and the rule it must keep.
 2. **Versions and releases.** A `__version__`, a `CHANGELOG.md` and `vX.Y.Z` tags with a GitHub
    Release (0.x until install and update are smooth; each release needs the user's go-ahead).
    The app checks the latest release and offers an update script (download, `setup.ps1`,
-   restart). An installer (Inno Setup with an embedded Python, PyTorch downloaded at install)
-   comes after that; a one-file exe doesn't fit PyTorch and Demucs.
-3. **What still earns its place.** With OBS giving separate game, Discord and mic tracks,
-   check which fights still need Demucs (NVIDIA-only clips, no OBS replay) and whether the
-   separator fine-tuning stays a user feature or becomes a developer tool.
+   restart). An installer (Inno Setup with an embedded Python) comes after that.
 
 ## Later
 
@@ -24,8 +20,6 @@ The work, in order. Each item names what it needs and the rule it must keep.
   until someone provides samples or the screen changes. Blood Bonds read right on the first
   summary that had them.
 - Cut segments on the beat (the music already starts on one).
-- Train the fine-tuned voice separator for real (`scripts\setup.ps1 -Gpu`, more replays),
-  if item 3 keeps it.
 - Test the AMD and Intel encoder paths on real hardware.
 - YouTube upload through the YouTube Data API, only once the user approves it.
 
@@ -36,4 +30,8 @@ The work, in order. Each item names what it needs and the rule it must keep.
 - Anything that reads game memory.
 - Positions from Game.log: on 106 logs it names only the map of each match (level id), with
   no compound names and no coordinates.
+- Voice removal (Demucs) and its fine-tuning, for fights without an OBS game track: it also
+  removes hunter screams, takes about 35 s per clip and ties the install to PyTorch. With
+  OBS capture on, OBS covered 2 of 3 rendered fights; the rest keep the original mix, or
+  get music only on request.
 - Scraping fan-site map data: none of the sites has a data licence (`docs/internals.md`).

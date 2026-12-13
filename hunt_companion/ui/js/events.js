@@ -327,7 +327,7 @@ function handleChange(event) {
   const select = event.target.closest("select[data-select]");
   if (!select) return;
   if (select.dataset.select === "audio") {
-    state.audio = select.value === "demucs" || select.value === "keep" ? select.value : "auto";
+    state.audio = select.value === "music" || select.value === "keep" ? select.value : "auto";
     const hint = document.getElementById("audioHint");
     if (hint) hint.textContent = audioHintText(currentGroup());
   }

@@ -13,8 +13,8 @@ the tools:
   `obs_buffer`). The Videos folder comes from Windows (`SHGetKnownFolderPath`,
   FOLDERID_Videos): its folder on disk is `Videos` in every language, but the player can move
   it to another drive or OneDrive.
-- **App**, `%LOCALAPPDATA%\HuntCompanion`: `config.json`, `data`, `work`, `models`,
-  `training`, `logs`. Caches, models and logs stay out of the video library and its backups.
+- **App**, `%LOCALAPPDATA%\HuntCompanion`: `config.json`, `data`, `work`, `logs`.
+  Caches and logs stay out of the video library and its backups.
 
 `--base DIR` makes one flat root holding both parts, for test instances. A process started
 with it passes it on (`Dirs.base_args`) to the render child and to a watcher the app starts;
@@ -141,9 +141,9 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   copy; OBS writes a keyframe every 2 s), and mark times keep referring to the original
   timeline.
 - Render scheduling (`watcher.render_when`): `manual` (default) never renders on its own;
-  the companion is the main job, and Shorts are made when the user asks. `between_matches` renders fights with OBS
-  tracks 10 s after a logged match end, at IDLE priority on a thread (a blocking render
-  would miss OBS saves). Fights that need Demucs wait until Hunt closes. Progress lines
+  the companion is the main job, and Shorts are made when the user asks. `between_matches` renders new fights 10 s
+  after a logged match end, at IDLE priority on a thread (a blocking render would miss OBS
+  saves). Progress lines
   `@@progress {json}` feed the app's stage display.
 - Duplicate clips: with `watcher.remove_nvidia_original`, NVIDIA's file is deleted only once
   `raw\` holds a file of the same size (permanently: the clip itself stays in `raw\`). A clip
@@ -290,9 +290,11 @@ screen carries them), so the summary page is read from a screenshot.
   to 0.19), so only track 1 is used. Inside a full recording, both signals are low-passed
   at 500 Hz first (0.14 raw vs 0.34 filtered at the same lag).
 - **Fallback:** without a usable track 1 (missing, low correlation, too short, or silent
-  because the game wasn't hooked), Demucs `htdemucs_ft` removes the voices. It works well
-  on mic and Discord, but it also removes some in-game hunter screams, which a generic
-  voice model can't tell from people. Gunshots are mostly kept.
+  because the game wasn't hooked), the Short keeps NVIDIA's mix with Discord and the
+  mic (`voices.audio_source`); Music only is the player's choice to leave voices out. There
+  is no voice separation: Demucs `htdemucs_ft` also removes
+  hunter screams, takes about 35 s per clip on the CPU and needs PyTorch, while the OBS
+  track covers almost every fight (see the roadmap's "Decided against").
 - **Death-screen cuts:** the death screen is dark, static and nearly grey (YAVG 24–29, YDIF
   < 1, SATAVG 0.8–1.0 at 320 px), while gameplay has YDIF ≥ 10. Runs with YAVG < 40,
   YDIF < 2 and SATAVG < 2.5, lasting ≥ 1 s (gaps < 1 s merged), are candidates. Dark
@@ -319,15 +321,6 @@ screen carries them), so the summary page is read from a screenshot.
   88.6 ms early (std 2.6 ms, synthetic clicks), and `ONSET_LAG` corrects that. On synthetic
   click tracks the first beat lands within ±4 ms. `pick_music` targets 85 BPM + 25 per extra kill and prefers louder
   tracks. `beat_start` starts on `beat0 + k · period` within the first 30 s.
-
-## Voice separator (optional, `tools/sep_*.py`)
-
-Fine-tunes the htdemucs_ft vocals specialist (`models[3]`) on synthetic mixes made from our
-own OBS replays: track 1 counts as game (screams included), tracks 2 and 3 as voice, and
-20 % of the mixes have no voice, to teach scream retention. The loss covers the vocals and
-the sum of the other stems, because `--two-stems` builds no_vocals that way. Splits are
-per fight and sticky. `sep_eval.py` installs a run only when game SI-SDR ≥ base and leak p90
-≤ base + 0.5 dB. Real training needs `scripts\setup.ps1 -Gpu` and more replays.
 
 ## App (`app/`, `ui/`)
 
