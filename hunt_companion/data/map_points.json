@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "licence": "CC0-1.0",
+ "note": "Shared map points of Hunt Companion: our own work, placed by hand from the in-game map. Positions are fractions of the square map from its top-left corner. Never copy points from fan sites into this file.",
+ "maps": {
+  "cemetery": [],
+  "civilwar": [],
+  "creek": [],
+  "colorado": []
+ }
+}

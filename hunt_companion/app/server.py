@@ -127,9 +127,14 @@ class Handler(BaseHTTPRequestHandler):
                       "/api/config": lambda: {"config": a.cfg, "defaults": config.DEFAULTS,
                                               "choices": {f"{s}.{k}": v for (s, k), v in config.CHOICES.items()}},
                       "/api/disk": lambda: a.disk.value or a._disk(), "/api/music": a.music_list,
-                      "/api/recordings": a.recording_list, "/api/items": a.items, "/api/loadouts": a.loadouts}
+                      "/api/recordings": a.recording_list, "/api/items": a.items, "/api/loadouts": a.loadouts,
+                      "/api/maps": a.maps_info}
             if path in routes:
                 return self.send_json(200, routes[path]())
+            if path == "/api/map":
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                res = a.map_detail((qs.get("id") or [""])[0])
+                return self.send_json(404 if "error" in res else 200, res)
             if path == "/api/recording":
                 qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 res = a.recording_detail((qs.get("id") or [""])[0])
@@ -141,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/media/"):
                 kind, _, rest = path[len("/media/"):].partition("/")
                 p = a.media(kind, rest)
-                return self.send_file(p, cache=kind in ("thumb", "obs", "poster", "shortposter")) if p \
+                return self.send_file(p, cache=kind in ("thumb", "obs", "poster", "shortposter", "map")) if p \
                     else self.send_json(404, {"error": "not found"})
             rel = "index.html" if path in ("/", "") else urllib.parse.unquote(path.lstrip("/"))
             p = (UI / rel).resolve()
@@ -176,6 +181,9 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/delete": lambda: a.delete(str(body.get("group", "")), str(body.get("what", ""))),
                 "/api/clean": lambda: a.clean(str(body.get("what", ""))),
                 "/api/music/pack": a.music_pack,
+                "/api/maps/download": a.maps_download,
+                "/api/map-point": lambda: a.map_point(body),
+                "/api/link": lambda: a.open_link(str(body.get("key", ""))),
                 "/api/loadout": lambda: (a.records.delete_loadout(str(body.get("delete"))) if body.get("delete")
                                          else a.records.put_loadout(body.get("loadout") or {}, a.known_items())),
                 "/api/night-loadout": lambda: a.records.set_night(str(body.get("night", "")), body.get("loadout")),

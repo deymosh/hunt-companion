@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from hunt_companion import config
 from hunt_companion import gamelog
+from hunt_companion import maps
 from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion.capture import obs as oc
@@ -100,6 +101,8 @@ class App:
         self.deleted = JsonSet(self.cache / "deleted.json")  # NVIDIA names the watcher must not backfill
         self.data_dir = base / "data"
         self.records = Records(self.data_dir / "records.json")
+        self.maps_dir = self.data_dir / "maps"
+        self.map_points = maps.MapPoints(self.data_dir / "map_points.json")
         self._items: tuple[float, dict] | None = None
         self.job: dict | None = None
         self.job_lock = threading.Lock()
@@ -306,7 +309,7 @@ class App:
                 groups.append({"id": g.name, "has_short": (self.shorts / f"{g.name}.mp4").exists(),
                                "kills": sum(c.kill for c in g.clips)})
         return {
-            "id": rec.id, "start": rec.start.isoformat(), "duration": round(end, 3),
+            "id": rec.id, "start": rec.start.isoformat(), "duration": round(end, 3), "map": rec.map,
             "map_name": gamelog.MAP_NAMES.get(rec.map or "", (rec.map or "Unknown map").title()),
             "parts": [{"t0": p.t0, "dur": p.dur, "url": f"/media/rec/{q(p.path.name)}"} for p in rec.parts],
             "marks": [{"t": round(t, 3), "kind": "kill" if k else "death"} for t, k in rec.marks],
@@ -611,6 +614,8 @@ class App:
             p = self.raw / hs.REC_DIR / parts[0]
         elif kind == "recframe" and len(parts) == 2 and parts[1].endswith(".jpg"):
             return self.rec_frame(parts[0], parts[1][:-4])
+        elif kind == "map" and one:
+            return maps.map_image(self.maps_dir, Path(parts[0]).stem)
         else:
             return None
         return p if p.is_file() else None
@@ -762,6 +767,75 @@ class App:
         threading.Thread(target=run, daemon=True).start()
         return {"pack": st}
 
+    # ---- map layer ----------------------------------------------------------------------------
+    def maps_info(self) -> dict:
+        """The maps with their image (if downloaded), point counts and match counts."""
+        shared = maps.load_shared()
+        played: dict[str, int] = {}
+        for m in self.matches.get():
+            if m.map:
+                played[m.map] = played.get(m.map, 0) + 1
+        out = []
+        for m in maps.MAPS:
+            img = maps.map_image(self.maps_dir, m["id"])
+            src = {}
+            try:
+                src = json.loads((self.maps_dir / f"{m['id']}.source.json").read_text("utf-8"))
+            except (OSError, ValueError):
+                pass
+            out.append({**m, "image_url": f"/media/map/{img.name}?v={int(img.stat().st_mtime)}" if img else None,
+                        "source_page": src.get("source_page") if img and img.suffix == ".png" else None,
+                        "shared": len(shared["maps"][m["id"]]), "mine": len(self.map_points.maps[m["id"]]),
+                        "matches": played.get(m["id"], 0)})
+        return {"maps": out, "categories": maps.CATEGORIES, "links": maps.LINKS,
+                "shared_licence": shared["licence"], "download": getattr(self, "_map_dl", None)}
+
+    def map_detail(self, mid: str) -> dict:
+        if mid not in maps.MAP_IDS:
+            return {"error": "unknown map"}
+        return {"map": mid, "shared": maps.load_shared()["maps"][mid], "mine": self.map_points.maps[mid],
+                "export": maps.shared_export(self.map_points.maps[mid])}
+
+    def map_point(self, body: dict) -> dict:
+        mid = str(body.get("map", ""))
+        if body.get("delete"):
+            return self.map_points.delete(mid, str(body["delete"]))
+        return self.map_points.put(mid, body.get("point") or {})
+
+    def maps_download(self) -> dict:
+        """Download the blank map images (tools/map_images.py) into data\\maps, in the background."""
+        st = getattr(self, "_map_dl", None)
+        if st and st.get("running"):
+            return {"download": st}
+        self._map_dl = st = {"running": True, "error": None}
+
+        def run():
+            try:
+                r = subprocess.run([sys.executable, str(ROOT / "tools" / "map_images.py"), "--dest", str(self.maps_dir)],
+                                   cwd=ROOT, capture_output=True, text=True, timeout=600,
+                                   creationflags=subprocess.CREATE_NO_WINDOW)
+                if r.returncode:
+                    lines = [l for l in (r.stdout + r.stderr).splitlines() if l.strip()]
+                    st["error"] = next((l for l in lines if l.startswith("failed")), lines[-1] if lines else
+                                       f"exit code {r.returncode}")
+                    log.warning("map images: %s", r.stdout[-2000:] + r.stderr[-2000:])
+            except Exception as e:
+                st["error"] = str(e)
+            finally:
+                st["running"] = False
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"download": st}
+
+    def open_link(self, key: str) -> dict:
+        """Open a known external page (maps.LINKS) in the default browser."""
+        url = maps.LINKS.get(key)
+        if not url:
+            return {"error": "unknown link"}
+        import webbrowser
+        webbrowser.open(url)
+        return {"ok": True}
+
     def music_list(self) -> dict:
         out = []
         if self.music.is_dir():
@@ -873,7 +947,7 @@ class App:
 
     def open(self, kind: str, name: str | None) -> dict:
         folder = {"shorts": self.shorts, "raw": self.raw, "base": self.base, "music": self.music,
-                  "obs": self.raw / "obs"}.get(kind)
+                  "obs": self.raw / "obs", "maps": self.maps_dir}.get(kind)
         if folder is None:
             return {"error": "bad kind"}
         folder.mkdir(parents=True, exist_ok=True)
