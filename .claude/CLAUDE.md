@@ -15,7 +15,8 @@ Read before changing anything: `README.md` and `docs/guide.md` (what the user se
 One package, `hunt_companion/`, run from the checkout with `python -m hunt_companion <command>`
 (commands: `app`, `watcher`, `render`, `matches`, `obs-setup`; dispatch in `__main__.py`).
 
-- `config.py` (settings, `config.json`), `gamelog.py` (Game.log parser + archive), `ffmpeg.py`
+- `maps.py` (map layer: maps, categories, shared points in `data/map_points.json`, the
+  player's points), `config.py` (settings, `config.json`), `gamelog.py` (Game.log parser + archive), `ffmpeg.py`
   (tool lookup, `NOWIN`, `run`), `paths.py` (checkout paths, `command()` for child processes).
 - `shorts/`: the render pipeline in order: `clips` (names, recordings, marks, grouping) ->
   `align` (audio offsets, OBS track 1) -> `merge` (one video per fight) -> `cuts` (death
@@ -29,7 +30,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - `ui/`: vanilla JS, no build step. `index.html`; `js/` loads as plain scripts sharing one
   global scope (`core` first, one file per tab, `events`, then `main` runs `init()`); `css/`
   files load in number order, which is the cascade: never move a rule to an earlier file.
-- `tools/`: `hunt_items.py` (item list from the wiki), `music_pack.py` (starter music),
+- `tools/`: `hunt_items.py` (item list from the wiki), `map_images.py` (blank maps from the
+  wiki, Crytek's art: user's PC only), `music_pack.py` (starter music),
   `sep_*.py` (voice separator fine-tuning), `ui_screenshot.py` / `screen_shot.py`
   (screenshots), `make_icon.py`.
 - `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `start_watcher.bat`,
@@ -39,7 +41,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 
 ## Commands
 
-- Setup: `.\scripts\setup.ps1` (idempotent; `-Gpu`, `-NoObs`, `-NoStartup`, `-NoMusic`, `-NoItems`).
+- Setup: `.\scripts\setup.ps1` (idempotent; `-Gpu`, `-NoObs`, `-NoStartup`, `-NoMusic`, `-NoItems`, `-NoMaps`).
 - Checks: `venv\Scripts\python.exe -m pytest -q` and `venv\Scripts\python.exe -m ruff check --select F hunt_companion tools tests`.
 - App: `venv\Scripts\pythonw.exe -m hunt_companion app` (`--browser`, `--tray`, `--port`, `--base`).
   A second instance with the same `--base` only focuses the running one (mutex); test
@@ -86,7 +88,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - The clip player is 16:9 and never stretches. At ≥1600 px the player, Short and Render
   panels share one row height and their buttons a bottom line. Below that, the right
   column scrolls on its own.
-- Keys: C X S O M , for the tabs, L for the log drawer, 1–5 for layouts, ? for help.
+- Keys: C X S P O M , for the tabs, L for the log drawer, 1–5 for layouts, ? for help.
 - DOM listeners receive the Event as their first argument: wrap a function with an
   optional flag (`onSeek` -> `syncAudios(true)`) instead of passing it directly.
 

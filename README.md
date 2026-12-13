@@ -22,6 +22,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 | **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. |
 | **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
 | **Stats** | How am I doing? K/D and extraction rate per night and per map, session length, and a match history (extracted or died, XP, Hunt Dollars and kills from the summary screen) that survives Hunt deleting its logs. |
+| **Map** | Where do things happen? Each map with your own marks (spawns, clues, tools, supply, fights, notes), opened from any match, plus shared marks that come with the app. |
 | **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
 | **Music** | Which tracks can I use? Copyright-safe music with each track's licence and the credit line it needs. |
 | **Settings** | Capture, recordings, Shorts and storage, with the disk space each folder uses. |
@@ -34,7 +35,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 
 Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
 
-Coming next: a map of your own marks ([roadmap](docs/roadmap.md)).
+Coming next: shared map marks, versioned releases and an update check ([roadmap](docs/roadmap.md)).
 
 ## How it works
 
@@ -59,7 +60,7 @@ archive. The app shows it all and lives in the tray.
   and one screenshot of the summary screen per match. The optional status overlay is a
   window of its own, not drawn into the game.
 - **Your PC is the whole system.** There's no account and nothing is uploaded. The only
-  downloads are the item list from the wiki and the starter music.
+  downloads are the item list and the blank map images from the wiki, and the starter music.
 - **Friends' voices stay out of your Shorts.** The game track is used on its own, or
   voices are removed when there is no separate track.
 - **No other player's name is stored**, from logs or anywhere else.
@@ -76,7 +77,7 @@ archive. The app shows it all and lives in the tray.
 | Disk | About 3 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
 
 Setup options: `-Gpu` (CUDA PyTorch, only for training the voice separator),
-`-NoObs`, `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`.
+`-NoObs`, `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`, `-NoMaps`.
 
 ## Documentation
 
@@ -107,7 +108,9 @@ Hunt Companion is a fan-made tool, **not affiliated with or endorsed by Crytek**
 HUNT: Showdown 1896 and its images and audio are copyright of the Crytek group in
 the EU, U.S. and/or other territories. This repository contains no game assets,
 clips, music or scraped data: those are made or downloaded on your PC, each with its
-source and licence. The item data comes from huntshowdown.wiki.gg (CC BY-SA 4.0).
+source and licence. The item data comes from huntshowdown.wiki.gg (CC BY-SA 4.0). The
+map images are Crytek's art: setup downloads them from the wiki onto your PC, and they are
+never part of this repository. The shared map marks are our own work under CC0.
 
 Hunt Companion is MIT licensed ([LICENSE](LICENSE)). Dependencies keep their own
 licences: Demucs (MIT), PyTorch (BSD), pywebview (BSD) and numpy (BSD). FFmpeg and OBS
