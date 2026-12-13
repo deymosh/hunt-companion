@@ -8,11 +8,14 @@
   overlay    the status overlay (started by the watcher; --demo shows sample messages)
 
 `python -m hunt_companion <command> --help` shows a command's options.
+`python -m hunt_companion --version` (`-V`) prints the version and exits.
 """
 from __future__ import annotations
 
 import importlib
 import sys
+
+from hunt_companion import __version__
 
 COMMANDS = {
     "app": "hunt_companion.app.server",
@@ -25,6 +28,9 @@ COMMANDS = {
 
 
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] in ("-V", "--version"):
+        print(f"Hunt Companion {__version__}")
+        raise SystemExit(0)
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         print(__doc__.strip())
         raise SystemExit(0 if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help") else 2)

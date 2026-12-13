@@ -1,0 +1,44 @@
+# Changelog
+
+Every release of Hunt Companion, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/): 0.x while install and update are still
+being smoothed out. The app compares its version with the latest GitHub release, and
+the release notes are the section below with the same version.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-13
+
+The first release.
+
+### Added
+
+- **Clips**: every fight NVIDIA Highlights caught, grouped by match, with the game,
+  Discord and mic on their own OBS tracks, search and filters, favourites, and deletes that
+  go to the Recycle Bin.
+- **Shorts**: one click turns a fight into a 1080×1920 Short. The clips are merged, the
+  death screen is cut (confirmed by Game.log), the crop follows the action, the music
+  starts on a beat and a kill banner fades in. Five layouts: follow, square, 4:3, stack and fit.
+- **Audio without voices**: the Short uses OBS's game-only track. A fight without one
+  gets music only, and the original mix with voices is an explicit choice.
+- **Matches**: whole-match recordings with kills and deaths marked by hand, for PCs
+  without NVIDIA Highlights.
+- **Stats**: K/D and extraction rate per night and per map, earnings from the summary
+  screen (Hunt Dollars, XP, Blood Bonds and more) per match and per hour, sessions, and a
+  match history that survives Hunt deleting its logs. Each number names its source.
+- **Summary reader**: one screenshot of the post-match summary, read with the OCR built
+  into Windows (automatic, or on F8).
+- **Map**: the four maps with your own marks (spawns, towers, workbenches, supply,
+  compounds, fights, notes) and shared marks that ship with the app.
+- **Loadouts**: requisition slips with prices from the wiki, the loadout of each night,
+  and what changed price in the last patch.
+- **Music**: a copyright-safe starter pack with each track's licence and credit line.
+- **Overlay**: an optional kill counter and status notes over Hunt (borderless window
+  mode), never taking a click.
+- **Watcher**: starts OBS with Hunt, saves an OBS replay with every NVIDIA clip, keeps the
+  archive and renders when you choose (manual by default).
+- **Setup**: `scripts\setup.ps1` installs Python, ffmpeg and OBS, configures an OBS profile
+  of its own and creates the shortcuts. It is safe to run again.
+- **Versions**: `python -m hunt_companion --version`, this changelog, and a daily check
+  for a newer release with an Update button.
