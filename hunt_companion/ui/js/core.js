@@ -35,6 +35,8 @@ const state = {
   layout: "square",
   musicVol: 0.35,
   audio: "auto",
+  update: null, // /api/update: this version against the latest release
+  updateBusy: false,
   mixes: new Map(),
   job: null,
   watcherBusy: false,

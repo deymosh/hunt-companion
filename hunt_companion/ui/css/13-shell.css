@@ -217,3 +217,26 @@
   color: var(--bone);
   font-weight: 600;
 }
+
+/* a newer release: the header's update button in brass, with a dot */
+.icon-btn-line.update-btn {
+  position: relative;
+  border-color: var(--brass);
+  color: var(--brass);
+}
+
+.icon-btn-line.update-btn::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+#updateBox .setting-control {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}

@@ -66,6 +66,8 @@ DEFAULTS: dict = {
         "close_to_tray": True,     # closing the window keeps Hunt Companion in the tray
         "notify_shorts": True,     # toast when a new Short is ready
         "start_at_logon": False,   # start Hunt Companion in the tray at logon (Startup shortcut)
+        # once a day, ask GitHub for the latest release; nothing about the player is sent
+        "check_updates": True,
     },
 }
 CHOICES = {("shorts", "layout"): ("square", "4x3", "stack", "follow", "fit"),

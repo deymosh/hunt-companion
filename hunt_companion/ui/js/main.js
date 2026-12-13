@@ -58,6 +58,7 @@ function init() {
 
   pollStatus();
   pollGroups();
+  startUpdateChecks();
   ensureItems().then(function () {
     const g = currentGroup();
     if (g && state.view === "clips") updateDetailHeader(g);

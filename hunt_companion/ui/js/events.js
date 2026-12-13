@@ -149,6 +149,23 @@ function handleClick(event) {
     case "clean":
       cleanCache(actionEl.dataset.what);
       break;
+    case "update-check":
+      loadUpdate(true);
+      break;
+    case "update-install":
+      confirmUpdate();
+      break;
+    case "update-notes":
+      requestJson("/api/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "release" }) })
+        .catch(function () { toast("Could not open the release page."); });
+      break;
+    case "nav-update":
+      switchView("settings");
+      window.setTimeout(function () {
+        const box = document.getElementById("updateBox");
+        if (box) box.scrollIntoView({ block: "center" });
+      }, 300);
+      break;
     case "nav":
       switchView(actionEl.dataset.view);
       break;

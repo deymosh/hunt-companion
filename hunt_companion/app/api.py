@@ -17,12 +17,14 @@ import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
+from hunt_companion import __version__
 from hunt_companion import appdirs, config
 from hunt_companion import gamelog
 from hunt_companion import maps
 from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion import stats
+from hunt_companion import updates
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
@@ -31,6 +33,7 @@ from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, proce
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 
 log = logging.getLogger("app")
+UPDATE_RETRY = 3600.0  # s before a failed background update check is tried again
 
 
 def setup_logging(logs: Path) -> None:
@@ -109,6 +112,8 @@ class App:
         self.job_lock = threading.Lock()
         self.gen_locks: dict[str, threading.Lock] = {}
         self.gen_lock = threading.Lock()
+        self._update_lock = threading.Lock()  # one background update check at a time
+        self._update_tried = 0.0  # last background check: offline, retry after UPDATE_RETRY s
         self.video_probe: dict[tuple, bool] = {}  # OBS replay -> has a video stream
         self.obs_client = None
         self.window = None
@@ -171,6 +176,7 @@ class App:
     def status(self) -> dict:
         procs = self.procs.get()
         return {
+            "version": __version__,
             "hunt_running": oc.HUNT_EXE.lower() in procs,
             "hunt_window": self._hunt_window(),
             "watcher": {"running": self.watcher_running(), "log": self.watcher_log()},
@@ -835,8 +841,14 @@ class App:
         return {"download": st}
 
     def open_link(self, key: str) -> dict:
-        """Open a known external page (maps.LINKS) in the default browser."""
-        url = maps.LINKS.get(key)
+        """Open a known external page (maps.LINKS, or "release": the latest release's page from the
+        update cache, only when it is on this repo's GitHub) in the default browser."""
+        if key == "release":
+            url = updates.cached_info(self.data_dir / "update.json", __version__).get("url") or ""
+            if not url.startswith(f"https://github.com/{updates.REPO}/"):
+                url = ""
+        else:
+            url = maps.LINKS.get(key)
         if not url:
             return {"error": "unknown link"}
         import webbrowser
@@ -881,6 +893,63 @@ class App:
                 log.exception("startup shortcut")
                 return {"config": cfg, "warning": f"could not change the Startup shortcut: {e}"}
         return {"config": cfg}
+
+    # ---- updates ------------------------------------------------------------------------------
+    def update_info(self, force: bool = False) -> dict:
+        """This build against the latest GitHub release (updates.check, cached in data\\update.json
+        for 24 h). An answer is served from the cache immediately; when that is stale the network
+        check starts in a background thread, so opening the app never waits on GitHub. force waits
+        for a fresh answer. check_updates off means no request at all (force still checks)."""
+        info = {"current": __version__}
+        if not force and not self.cfg["app"]["check_updates"]:
+            return {**info, "disabled": True, "git": (ROOT / ".git").exists()}
+        cache = self.data_dir / "update.json"
+        if force:
+            res = updates.check(cache, __version__, force=True)
+        else:
+            if not updates.is_fresh(cache):
+                self._refresh_updates(cache)
+            res = updates.cached_info(cache, __version__)
+        return {**res, "git": (ROOT / ".git").exists()}
+
+    def _refresh_updates(self, cache: Path) -> None:
+        """Refresh the cache off the request thread; a check already running is left alone. A failed
+        check doesn't touch the cache, so without the retry delay every request would start one."""
+        if time.time() - self._update_tried < UPDATE_RETRY or not self._update_lock.acquire(blocking=False):
+            return
+        self._update_tried = time.time()
+
+        def run():
+            try:
+                res = updates.check(cache, __version__)
+                if res.get("newer"):
+                    log.info("update available: %s (running %s)", res.get("latest"), __version__)
+                elif res.get("error"):
+                    log.info("update check: %s", res["error"])
+            except Exception:
+                log.exception("update check")
+            finally:
+                self._update_lock.release()
+
+        threading.Thread(target=run, daemon=True, name="update check").start()
+
+    def update_install(self) -> dict:
+        """Run scripts\\update.ps1 for the newest cached release in a console of its own: it stops
+        the app and the watcher, updates the checkout and starts them again, so it must outlive us
+        (CREATE_NEW_CONSOLE keeps the progress visible and the process independent of the app)."""
+        if self.job and self.job["state"] == "running":
+            return {"error": "wait until the render finishes"}
+        latest = updates.cached_info(self.data_dir / "update.json", __version__).get("latest")
+        if not latest or not updates.is_newer(latest, __version__):
+            return {"error": "no newer release to install"}
+        if not re.fullmatch(r"v\d+\.\d+\.\d+", str(latest)):
+            return {"error": f"unexpected release tag {latest}"}
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          str(SCRIPTS / "update.ps1"), "-Tag", str(latest)],
+                         cwd=ROOT,
+                         creationflags=subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP)
+        log.info("update: started scripts\\update.ps1 for %s", latest)
+        return {"ok": True, "tag": latest}
 
     # ---- actions ------------------------------------------------------------------------------
     def render(self, gid: str, layout: str, music_vol: float, audio: str, recording: str | None = None) -> tuple[int, dict]:
