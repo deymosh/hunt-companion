@@ -8,7 +8,7 @@ For every new clip in %LOCALAPPDATA%\\Temp\\Highlights\\Hunt  Showdown:
      run the render command for the new groups. It uses the OBS game track instead of Demucs.
 
 While Hunt (HuntGame.exe) is running, OBS is started (minimised to tray) with the replay buffer on;
-the buffer is stopped when Hunt exits. Logs go to Hunt Clips\\watcher.log.
+the buffer is stopped when Hunt exits. Logs go to %LOCALAPPDATA%\\HuntCompanion\\logs\\watcher.log.
 
   venv\\Scripts\\python.exe -m hunt_companion watcher          # normal use (scripts\\start_watcher.bat)
   venv\\Scripts\\python.exe -m hunt_companion watcher --render-while-playing
@@ -35,10 +35,10 @@ from pathlib import Path
 
 from hunt_companion import config
 from hunt_companion.paths import ROOT
-from hunt_companion import gamelog, summary
+from hunt_companion import appdirs, gamelog, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
-from hunt_companion.shorts import DEFAULT_BASE, FFMPEG, NAME_RE, NOWIN
+from hunt_companion.shorts import FFMPEG, NAME_RE, NOWIN
 
 NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
 NV_MCP = "http://127.0.0.1:13508/mcp"
@@ -205,7 +205,7 @@ class Save:
 class Watcher:
     def __init__(self, a):
         self.a = a
-        self.raw = a.base / "raw"
+        self.raw = a.dirs.raw
         self.obs_dir = self.raw / "obs"
         self.obs_dir.mkdir(parents=True, exist_ok=True)
         self.seen: set[str] = set()
@@ -287,7 +287,7 @@ class Watcher:
         """Keep our own match record + compressed log copies (Hunt rotates and deletes its logs)."""
         def work():
             try:
-                gamelog.all_matches(self.a.base / "work" / "_watcher_log_cache.json")
+                gamelog.all_matches(self.a.dirs.work / "_watcher_log_cache.json", self.a.dirs.data)
             except Exception as e:
                 log.warning("match archive: %s", e)
         threading.Thread(target=work, daemon=True).start()
@@ -362,12 +362,12 @@ class Watcher:
                 break
             time.sleep(0.5)
         try:
-            dst = recordings.store(self.a.base, src, rec["id"], rec["wall"], rec["map"], rec["log_start"],
+            dst = recordings.store(self.a.dirs.media, src, rec["id"], rec["wall"], rec["map"], rec["log_start"],
                                       oc.OBS_ENCODERS.get(oc.gpu_vendor(), "?"), self.cap["quality"])
             log.info("  recording -> raw\\matches\\%s (%.2f GB)", dst.name, dst.stat().st_size / 1e9)
         except Exception as e:
             log.error("  could not store the recording %s: %s", src, e)
-        recordings.apply_rules(self.a.base, self.cap)
+        recordings.apply_rules(self.a.dirs.media, self.cap)
 
     def game_stopped(self):
         log.info("Hunt closed")
@@ -472,7 +472,7 @@ class Watcher:
     def deleted_in_app(self) -> set[str]:
         """Clips the user deleted in the app: don't copy them back from NVIDIA's temp folder."""
         try:
-            return set(json.loads((self.a.base / "work" / "_app" / "deleted.json").read_text("utf-8")))
+            return set(json.loads((self.a.dirs.app_cache / "deleted.json").read_text("utf-8")))
         except (OSError, ValueError):
             return set()
 
@@ -698,7 +698,7 @@ class Watcher:
                 log.warning("summary: no finished match before %s", taken)
                 self.show("No match to add it to", "warn", "no finished match in Game.log")
             else:
-                summary.save(self.a.base / "data", match.id, values, taken)
+                summary.save(self.a.dirs.data, match.id, values, taken)
                 self.show("Summary saved", "ok", summary.describe(values))
                 if not self.in_match:  # the counter still holds this match
                     self.kd = summary.correct_counter(self.kd, values)
@@ -796,7 +796,7 @@ class Watcher:
         self.to_render.clear()
         if not obs_only:
             self.deferred.clear()
-        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", "--base", str(self.a.base),
+        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.a.dirs.base_args(),
                "--since", since.isoformat(sep=" "), *(["--obs-only"] if obs_only else []), *self.a.shorts_arg]
         log.info("rendering%s: render --since %s", " between matches (OBS tracks only)" if obs_only else "",
                  since)
@@ -831,7 +831,7 @@ class Watcher:
 
     def run(self):
         log.info("watching %s", self.a.watch_dir)
-        log.info("output    %s", self.a.base)
+        log.info("output    %s (app files in %s)", self.a.dirs.media, self.a.dirs.app)
         self.scan(initial=True)
         last_game = 0.0
         while True:
@@ -874,8 +874,9 @@ class Watcher:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--watch-dir", type=Path, default=NV_DIR, help="NVIDIA Highlights folder")
-    ap.add_argument("--base", type=Path, default=DEFAULT_BASE, help="Hunt Clips folder (raw/, shorts/ ...)")
-    # defaults come from Hunt Clips\config.json (Settings in the app); these flags override it
+    ap.add_argument("--base", type=Path, help="one folder holding everything (test instances); default: "
+                                              "Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion")
+    # defaults come from config.json (Settings in the app); these flags override it
     ap.add_argument("--settle", type=float, default=None, help="seconds without new clips before rendering")
     ap.add_argument("--render-while-playing", action="store_true", help="don't wait for Hunt to close")
     ap.add_argument("--no-obs", action="store_true", help="don't use OBS at all (NVIDIA + Demucs only)")
@@ -885,9 +886,10 @@ def main():
     ap.add_argument("--exit-after-render", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
-    a.base.mkdir(parents=True, exist_ok=True)
+    a.dirs = appdirs.resolve(a.base)
+    a.dirs.logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S")
-    fh = logging.handlers.RotatingFileHandler(a.base / "watcher.log", maxBytes=2_000_000, backupCount=3,
+    fh = logging.handlers.RotatingFileHandler(a.dirs.logs / "watcher.log", maxBytes=2_000_000, backupCount=3,
                                               encoding="utf-8")
     handlers: list[logging.Handler] = [fh]
     if sys.stdout:  # None under pythonw

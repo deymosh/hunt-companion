@@ -209,7 +209,7 @@ function mapSheetHtml(m) {
     return '<div class="map-frame map-frame-empty"><div class="map-empty">' +
       "<h2>The map images aren't on this PC yet</h2>" +
       "<p>Hunt Companion downloads the four blank maps from huntshowdown.wiki.gg (about 25 MB). " +
-      "They are Crytek's art, so they stay in your Hunt Clips folder and never go anywhere else.</p>" +
+      "They are Crytek's art, so they stay in the app's folder on this PC and never go anywhere else.</p>" +
       "<p>You can also put your own image in the maps folder, named <code>" + escapeHtml(m.id) + ".png</code>.</p>" +
       (dl && dl.error ? '<p class="map-error">The download stopped: ' + escapeHtml(dl.error) + "</p>" : "") +
       '<div class="map-empty-actions"><button type="button" class="btn btn-primary btn-sm" data-action="map-download"' +

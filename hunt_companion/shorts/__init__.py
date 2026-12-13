@@ -4,7 +4,7 @@ The modules follow the pipeline: clips -> align -> merge -> cuts -> voices -> mu
 cli drives it. This package exports what the app, the watcher and the tools use.
 """
 from hunt_companion.ffmpeg import FFMPEG, FFPROBE, NOWIN, probe_duration, run
-from hunt_companion.shorts.clips import DEFAULT_BASE, NAME_RE, OVERLAP_GAP, REC_DIR, Clip, Group, Recording, clip_from_name, group_clips, load_events, load_recordings, mark_deaths, with_marks
+from hunt_companion.shorts.clips import NAME_RE, OVERLAP_GAP, REC_DIR, Clip, Group, Recording, clip_from_name, group_clips, load_events, load_recordings, mark_deaths, with_marks
 from hunt_companion.shorts.align import OBS_MIN_CORR, audio_mono, find_offset, lowpass, mix_gain, obs_offset, rec_audio
 from hunt_companion.shorts.music import MUSIC_EXT
 from hunt_companion.shorts.render import LAYOUTS
@@ -15,7 +15,6 @@ __all__ = [
     "NOWIN",
     "probe_duration",
     "run",
-    "DEFAULT_BASE",
     "NAME_RE",
     "OVERLAP_GAP",
     "REC_DIR",

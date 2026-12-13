@@ -17,7 +17,7 @@ import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
-from hunt_companion import config
+from hunt_companion import appdirs, config
 from hunt_companion import gamelog
 from hunt_companion import maps
 from hunt_companion import summary
@@ -33,10 +33,10 @@ from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 log = logging.getLogger("app")
 
 
-def setup_logging(base: Path) -> None:
-    """app.log in Hunt Clips. Under pythonw there is no console, so without this every error vanished."""
-    base.mkdir(parents=True, exist_ok=True)
-    fh = logging.handlers.RotatingFileHandler(base / "app.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+def setup_logging(logs: Path) -> None:
+    """logs\\app.log in the app root. Under pythonw there is no console, so without this every error vanished."""
+    logs.mkdir(parents=True, exist_ok=True)
+    fh = logging.handlers.RotatingFileHandler(logs / "app.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S"))
     handlers: list[logging.Handler] = [fh]
     if sys.stderr and getattr(sys.stderr, "isatty", lambda: False)():
@@ -83,24 +83,24 @@ class Cached:
             self.t, self.busy = time.time(), False
 
 class App:
-    def __init__(self, base: Path):
-        self.base = base
-        self.raw, self.shorts, self.work = base / "raw", base / "shorts", base / "work"
-        self.music = base / "music"
-        self.cache = self.work / "_app"
+    def __init__(self, dirs: appdirs.Dirs):
+        self.dirs = dirs
+        self.base = dirs.base  # config.load/save: None = the default app root
+        self.raw, self.shorts, self.work, self.music = dirs.raw, dirs.shorts, dirs.work, dirs.music
+        self.cache = dirs.app_cache
         self.cache.mkdir(parents=True, exist_ok=True)
         self.procs = Cached(processes, 2.0, set(), name="tasklist")
         self.obs = Cached(self._obs_status, 3.0, {"connected": False, "replay_active": False, "profile": None},
                           background=True, name="obs status")
         self.nvidia = Cached(self._nvidia_status, 30.0, {"highlights_enabled": None}, background=True,
                              name="nvidia status")
-        self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json"), 30.0, [], name="Game.log")
+        self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json", dirs.data), 30.0, [], name="Game.log")
         self.recordings = Cached(self._recordings, 10.0, [], name="recordings")
         self.window_type = Cached(gamelog.hunt_window_type, 5.0, None, name="game.cfg")
         self.disk = Cached(self._disk, 20.0, None, background=True, name="disk usage")
         self.favorites = JsonSet(self.cache / "favorites.json")
         self.deleted = JsonSet(self.cache / "deleted.json")  # NVIDIA names the watcher must not backfill
-        self.data_dir = base / "data"
+        self.data_dir = dirs.data
         self.records = Records(self.data_dir / "records.json")
         self.maps_dir = self.data_dir / "maps"
         self.map_points = maps.MapPoints(self.data_dir / "map_points.json")
@@ -150,7 +150,7 @@ class App:
         return st
 
     def watcher_log(self, n: int = 60) -> list[str]:
-        p = self.base / "watcher.log"
+        p = self.dirs.logs / "watcher.log"
         if not p.exists():
             return []
         with open(p, "rb") as f:
@@ -177,7 +177,8 @@ class App:
             "obs": self.obs.get(),
             "nvidia": self.nvidia.get(),
             "job": self.job,
-            "paths": {"base": str(self.base), "raw": str(self.raw), "shorts": str(self.shorts)},
+            "paths": {"base": str(self.dirs.media), "app": str(self.dirs.app), "config": str(self.dirs.config),
+                      "raw": str(self.raw), "shorts": str(self.shorts)},
         }
 
     # ---- library ------------------------------------------------------------------------------
@@ -375,7 +376,7 @@ class App:
                 return {"error": f"bad mark {x}"}
             clean.append({"t": round(t, 3), "kind": kind})
         clean.sort(key=lambda x: x["t"])
-        recordings.write_json(recordings.marks_path(self.base, rid),
+        recordings.write_json(recordings.marks_path(self.dirs.media, rid),
                                  {"marks": clean, "updated": datetime.now().isoformat(timespec="seconds")})
         self.recordings.invalidate()
         log.info("marks saved for %s: %d kill(s), %d death(s)", rid, sum(x["kind"] == "kill" for x in clean),
@@ -682,7 +683,7 @@ class App:
             "work": work_groups, "demucs": sz(self.work / "_demucs"),
             "app_cache": sum(sz(self.cache / d) for d in ("thumbs", "posters", "obs")),
         }
-        free = shutil.disk_usage(self.base)
+        free = shutil.disk_usage(self.dirs.media if self.dirs.media.exists() else self.dirs.media.anchor)
         return {"parts": parts, "total": sum(parts.values()), "free": free.free, "disk": free.total}
 
     def clean(self, what: str) -> dict:
@@ -898,7 +899,7 @@ class App:
             self.job = {"id": uuid.uuid4().hex[:8], "group": gid or f"recording {recording}", "state": "running",
                         "log": [], "started": datetime.now().isoformat(timespec="seconds"), "ended": None,
                         "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording}
-        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", "--base", str(self.base),
+        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.dirs.base_args(),
                "--layout", layout, "--music-vol", f"{max(0.0, min(1.0, music_vol)):.2f}", "--audio", audio]
         if recording:
             cmd += ["--recording", recording]  # new fights only; existing Shorts are kept
@@ -945,7 +946,7 @@ class App:
 
     def watcher(self, action: str) -> dict:
         if action == "start":
-            subprocess.Popen(command("watcher", python=PYTHONW),
+            subprocess.Popen(command("watcher", *self.dirs.base_args(), python=PYTHONW),
                              cwd=ROOT, creationflags=subprocess.DETACHED_PROCESS)
         elif action == "stop":
             subprocess.run(["cmd", "/c", str(SCRIPTS / "stop_watcher.bat")], capture_output=True, creationflags=NO_WINDOW)
@@ -954,7 +955,7 @@ class App:
         return {"ok": True}
 
     def open(self, kind: str, name: str | None) -> dict:
-        folder = {"shorts": self.shorts, "raw": self.raw, "base": self.base, "music": self.music,
+        folder = {"shorts": self.shorts, "raw": self.raw, "base": self.dirs.media, "app": self.dirs.app, "music": self.music,
                   "obs": self.raw / "obs", "maps": self.maps_dir}.get(kind)
         if folder is None:
             return {"error": "bad kind"}

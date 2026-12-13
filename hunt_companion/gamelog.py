@@ -309,7 +309,10 @@ def parse_file(p: Path) -> list[Match]:
 #                                   parser learns something new; ~10x smaller than the originals)
 #   data/matches.json               every match ever seen, keyed by id; a parse updates a match but
 #                                   never removes one, so stats survive even without any log file
-DATA_DIR = Path.home() / "Videos" / "Hunt Clips" / "data"
+# `data` is appdirs.Dirs.data; without one, the default app root's data folder.
+def _data(data: Path | None) -> Path:
+    from hunt_companion import appdirs
+    return data if data is not None else appdirs.resolve().data
 
 
 def _atomic_write(p: Path, text: str) -> None:
@@ -319,11 +322,11 @@ def _atomic_write(p: Path, text: str) -> None:
     os.replace(tmp, p)
 
 
-def archive_logs(d: Path | None, data: Path = DATA_DIR) -> int:
+def archive_logs(d: Path | None, data: Path | None = None) -> int:
     """Copy finished logs (LogBackups/*.log) into data/logs as .gz. Returns how many were added."""
     if not d or not (d / "LogBackups").is_dir():
         return 0
-    out, n = data / "logs", 0
+    out, n = _data(data) / "logs", 0
     out.mkdir(parents=True, exist_ok=True)
     for p in sorted((d / "LogBackups").glob("*.log")):
         try:
@@ -348,11 +351,12 @@ def _load_archive(p: Path) -> dict:
         return {}
 
 
-def all_matches(cache: Path | None = None, data: Path = DATA_DIR) -> list[Match]:
+def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Match]:
     """Every match we know of, newest first: Game.log, LogBackups/*.log, our archived .gz copies of
     logs Hunt has since deleted, and the data/matches.json record. Per-file parses are cached
     (keyed by name+size+mtime) because the logs total hundreds of MB."""
     d = hunt_dir()
+    data = _data(data)
     archived = 0
     try:
         archived = archive_logs(d, data)

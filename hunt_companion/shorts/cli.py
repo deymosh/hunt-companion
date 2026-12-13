@@ -26,7 +26,7 @@ from hunt_companion.shorts import follow
 from hunt_companion import gamelog
 
 from hunt_companion.ffmpeg import FFMPEG, probe_duration, require_tools
-from hunt_companion.shorts.clips import DEFAULT_BASE, FPS, group_clips, load_events, load_recordings
+from hunt_companion.shorts.clips import FPS, group_clips, load_events, load_recordings
 from hunt_companion.shorts.align import obs_game_track
 from hunt_companion.shorts.cuts import confirm_deaths, death_runs, frame_stats, keep_segments, output_time, trim_black_tail
 from hunt_companion.shorts.merge import attach_recording, build_rec_timeline, build_timeline, render_merged, render_rec_merged
@@ -42,11 +42,12 @@ def progress(stage: str, **kw) -> None:
 def main() -> None:
     from hunt_companion import config
     pre = argparse.ArgumentParser(add_help=False)
-    pre.add_argument("--base", type=Path, default=DEFAULT_BASE)
+    pre.add_argument("--base", type=Path)
     cfg = config.load(pre.parse_known_args()[0].base)["shorts"]  # config.json = the defaults
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", type=Path, default=DEFAULT_BASE, help="folder with raw/, music/; outputs go here")
+    ap.add_argument("--base", type=Path, help="one folder holding everything (raw/, music/, shorts/, work/, ...) "
+                                              "instead of Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion")
     ap.add_argument("--all", action="store_true", help="include groups without kills")
     ap.add_argument("--only", help="comma separated clip numbers, e.g. 36,37")
     ap.add_argument("--music-vol", type=float, default=cfg["music_vol"])
@@ -77,7 +78,9 @@ def main() -> None:
     if args.obs_only and (args.no_obs or args.keep_voices):
         sys.exit("--obs-only needs the OBS game track (drop --no-obs / --keep-voices)")
 
-    raw, work, shorts, music_dir = (args.base / d for d in ("raw", "work", "shorts", "music"))
+    from hunt_companion import appdirs
+    dirs = appdirs.resolve(args.base)
+    raw, work, shorts, music_dir = dirs.raw, dirs.work, dirs.shorts, dirs.music
     for d in (work, shorts, music_dir):
         d.mkdir(parents=True, exist_ok=True)
     music = [p for p in music_dir.iterdir() if p.suffix.lower() in MUSIC_EXT]
@@ -95,7 +98,7 @@ def main() -> None:
     print("scanning clips ...")
     progress("scan")
     try:  # Game.log decides kill/death and confirms death screens; a missing log only means less certainty
-        log_matches = gamelog.all_matches(work / "_shorts_log_cache.json")
+        log_matches = gamelog.all_matches(work / "_shorts_log_cache.json", dirs.data)
     except Exception as e:
         print(f"! Game.log not readable ({e}) - kill/death from the clip names, death screens from video only")
         log_matches = []
@@ -217,7 +220,7 @@ def main() -> None:
             progress("done", n=0)
         return
     sep_dir = work / "_demucs"
-    sep_model = separator_model(args.separator, args.base)
+    sep_model = separator_model(args.separator, dirs.models)
     if not args.keep_voices:
         # demucs names output folders after the input file stem, so give each a unique stem.
         # A cached result is reused only if it was made from byte-identical audio.

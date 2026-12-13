@@ -122,7 +122,7 @@ function renderSettings() {
 
   els.settingsView.innerHTML =
     '<div class="page-head"><div><h1>Settings</h1><p>Saved in ' +
-    escapeHtml((state.status && state.status.paths ? state.status.paths.base : "Hunt Clips") + "\\config.json") +
+    escapeHtml(state.status && state.status.paths && state.status.paths.config ? state.status.paths.config : "config.json") +
     ". The watcher picks up changes within a few seconds; new renders use them right away.</p></div>" +
     '<div class="page-actions"><span class="save-state ' + state.configSaved + '" id="saveState">' + saveText + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-action="settings-reset"' + (state.configSaved === "dirty" ? "" : " disabled") + ">Discard</button>" +
@@ -157,7 +157,7 @@ function renderSettings() {
     settingRow("Start in the tray when I sign in", "Adds a shortcut to your Startup folder.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
     "</section>" +
     "</div>" +
-    '<section class="panel settings-panel storage-wide"><div class="panel-head"><h2>Storage</h2><p>Everything lives in Hunt Clips</p></div>' +
+    '<section class="panel settings-panel storage-wide"><div class="panel-head"><h2>Storage</h2><p>Videos in Hunt Clips, work files in the app folder</p></div>' +
     '<div id="storageBox">' + storageHtml() + "</div></section>" +
     "</div>";
   els.settingsView.scrollTop = scroll;

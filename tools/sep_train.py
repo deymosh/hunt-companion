@@ -11,7 +11,7 @@ sum of the other three outputs (game).
     venv\\Scripts\\python.exe tools\\sep_train.py --resume RUN   # continue a run
     venv\\Scripts\\python.exe tools\\sep_eval.py --run RUN       # compare with the base model on the test split
 
-Runs go to <base>/training/runs/<stamp>/ (best.th = Demucs checkpoint, last.pt = resume state, log.jsonl).
+Runs go to training\\runs\\<stamp>\\ in the app root (appdirs) (best.th = Demucs checkpoint, last.pt = resume state, log.jsonl).
 Nothing is installed for the renderer here: sep_eval.py --install does that only if the run beats the base.
 """
 from __future__ import annotations
@@ -27,7 +27,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from sep_common import SR, Pool, hs, si_sdr  # also puts the repo root on sys.path
+from sep_common import SR, Pool, si_sdr  # also puts the repo root on sys.path
+from hunt_companion import appdirs
 
 
 def batch(pool: Pool, rng, size: int, n: int, device: str):
@@ -74,7 +75,8 @@ def save_demucs(model, args, path: Path) -> Path:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", type=Path, default=hs.DEFAULT_BASE)
+    ap.add_argument("--base", type=Path, default=None,
+                    help="one folder holding everything (default: Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion)")
     ap.add_argument("--steps", type=int, default=6000, help="optimizer steps")
     ap.add_argument("--batch", type=int, default=2, help="examples per forward pass")
     ap.add_argument("--accum", type=int, default=4, help="gradient accumulation (effective batch = batch*accum)")
@@ -88,6 +90,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--smoke", action="store_true", help="2 tiny CPU steps to check the pipeline, no real training")
     args = ap.parse_args()
+    dirs = appdirs.resolve(args.base)
 
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
     if args.smoke:
@@ -97,7 +100,7 @@ def main():
         raise SystemExit("training on CPU would take days: run setup.ps1 -Gpu (CUDA PyTorch) first, "
                          "or use --smoke to only test the pipeline")
 
-    train, valid = Pool(args.base, "train", not args.no_extra), Pool(args.base, "valid", not args.no_extra)
+    train, valid = Pool(dirs, "train", not args.no_extra), Pool(dirs, "valid", not args.no_extra)
     print(f"data: {train}\n      {valid}")
     if not train.voice:
         raise SystemExit("no voice sources in the train split (no Discord/mic activity, no extra speech)")
@@ -112,7 +115,7 @@ def main():
     vi = model.sources.index("vocals")
     n = int((args.seconds or float(model.segment)) * SR)
 
-    runs = args.base / "training" / "runs"
+    runs = dirs.training / "runs"
     if args.resume:
         run = Path(args.resume) if Path(args.resume).is_absolute() else runs / args.resume
         state = torch.load(run / "last.pt", map_location=device)

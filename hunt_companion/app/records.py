@@ -31,7 +31,7 @@ class JsonSet:
 LOADOUT_SLOTS = {"weapon": 2, "tool": 4, "consumable": 4}
 
 class Records:
-    """The player's own records in Hunt Clips\\data\\records.json: saved loadouts, which loadout was
+    """The player's own records in data\\records.json in the app root (appdirs): saved loadouts, which loadout was
     used on which night, and the weapon a fight was won with. Kept with the match archive so it
     survives log cleanup and reinstalls."""
 

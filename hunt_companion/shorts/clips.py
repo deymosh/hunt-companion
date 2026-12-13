@@ -11,10 +11,6 @@ from hunt_companion import gamelog
 from hunt_companion.ffmpeg import probe_duration
 
 
-HOME = Path.home()
-
-DEFAULT_BASE = HOME / "Videos" / "Hunt Clips"
-
 NAME_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2}) - (\d{2})\.(\d{2})\.(\d{2})\.(\d+)\.(.+?)\.DVR\.mp4$", re.I)
 
 EVENT_AFTER_END = 5.0     # NVIDIA highlight: event happens ~5s before clip end

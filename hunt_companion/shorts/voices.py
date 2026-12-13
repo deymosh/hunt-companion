@@ -14,10 +14,9 @@ def extract_audio(merged: Path, segs, out: Path, track: int = 0) -> None:
     run([FFMPEG, "-v", "error", "-y", "-i", str(merged), "-map", f"0:a:{track}", "-af",
          f"aselect='{select_expr(segs)}',asetpts=N/SR/TB", "-ac", "2", "-ar", "44100", str(out)])
 
-def separator_model(name: str, base: Path) -> tuple[str, list[str]]:
+def separator_model(name: str, repo: Path) -> tuple[str, list[str]]:
     """Demucs model name + extra args. 'huntvoice' = the fine-tuned voice/game model installed by
-    tools/sep_eval.py --install into <base>/models (falls back to htdemucs_ft if it isn't there)."""
-    repo = base / "models"
+    tools/sep_eval.py --install into `repo` (appdirs.Dirs.models; htdemucs_ft if it isn't there)."""
     if name == "huntvoice":
         if (repo / "huntvoice.yaml").exists():
             return "huntvoice", ["--repo", str(repo)]

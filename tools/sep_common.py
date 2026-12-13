@@ -1,7 +1,7 @@
 """Shared code for the voice/game separator (roadmap step 3): dataset access, synthetic mixes, metrics.
 
 The dataset is built by tools/sep_dataset.py from OBS replays (track 1 = Hunt only, track 2 = Discord,
-track 3 = mic) into <base>/training/dataset (layout documented there). A training example is
+track 3 = mic) into training\\dataset in the app root (appdirs; layout documented there). A training example is
     mixture = game + voice
 where `game` is a chunk of track 1 (so hunter screams count as GAME and must be kept) and `voice` is
 a chunk of Discord and/or mic (or of extra speech files) from any replay of the same split.
@@ -23,7 +23,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from hunt_companion import shorts as hs  # noqa: E402,F401 (re-exported to sep_train/sep_eval)
+from hunt_companion import appdirs  # noqa: E402
 
 SR = 44100
 P_NO_VOICE = 0.2           # share of examples with game only (scream retention)
@@ -31,12 +31,12 @@ SNR_DB = (-8.0, 10.0)      # voice level relative to game, dB
 ACTIVE_DB = -45.0          # a 50 ms frame above this RMS counts as "active"
 
 
-def dataset_dir(base: Path) -> Path:
-    return base / "training" / "dataset"
+def dataset_dir(dirs: appdirs.Dirs) -> Path:
+    return dirs.training / "dataset"
 
 
-def models_dir(base: Path) -> Path:
-    return base / "models"
+def models_dir(dirs: appdirs.Dirs) -> Path:
+    return dirs.models
 
 
 def wav_memmap(path: Path) -> np.ndarray:
@@ -86,8 +86,8 @@ def activity(x: np.ndarray, hop: int = SR // 20) -> np.ndarray:
 class Pool:
     """All sources of one split, ready for random chunks."""
 
-    def __init__(self, base: Path, split: str, use_extra: bool = True):
-        root = dataset_dir(base)
+    def __init__(self, dirs: appdirs.Dirs, split: str, use_extra: bool = True):
+        root = dataset_dir(dirs)
         index_file = root / "index.json"
         if not index_file.exists():
             raise SystemExit(f"no dataset at {root} - run tools/sep_dataset.py first")
@@ -199,7 +199,7 @@ def leak_db(voice_est: np.ndarray, game: np.ndarray, win: float = 0.5) -> tuple[
     return overall, float(np.percentile(ratios, 90))
 
 
-def load_separator(name: str, base: Path, device: str):
+def load_separator(name: str, dirs: appdirs.Dirs, device: str):
     """'htdemucs_ft' (the base model) or a path to a .th checkpoint saved by sep_train.py.
     Returns a model whose sources are [drums, bass, other, vocals]; vocals = voice, the rest = game."""
     from demucs.pretrained import get_model
@@ -208,7 +208,7 @@ def load_separator(name: str, base: Path, device: str):
     if p.suffix == ".th" and p.exists():
         m = load_model(p)
     elif name == "huntvoice":
-        m = get_model("huntvoice", repo=models_dir(base))
+        m = get_model("huntvoice", repo=models_dir(dirs))
     else:
         m = get_model(name)
     return m.to(device).eval()
