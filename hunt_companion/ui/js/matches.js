@@ -138,7 +138,14 @@ function recDetailHtml(d) {
   const range = d.match && d.match.end ? "match from " + formatClock(d.match.start).slice(0, 5) + " to " + formatClock(d.match.end).slice(0, 5) : "match recording";
   return (
     '<header class="mx-head">' +
-    '<div class="detail-title"><p class="match-line"><strong>' + escapeHtml(d.map_name) + "</strong><span>" + escapeHtml(range) + "</span></p>" +
+    '<div class="detail-title"><p class="match-line"><strong>' + escapeHtml(d.map_name) + "</strong><span>" + escapeHtml(range) + "</span>" +
+    (MAP_IDS_KNOWN.indexOf(d.map) >= 0
+      ? '<button type="button" class="map-link-btn" data-action="open-map" data-map="' + escapeHtml(d.map) + '" data-match="' +
+        escapeHtml(d.match ? d.match.id : "") + '" data-label="' + escapeHtml(formatStamp(d.start)) + '" title="Mark this match on the map">' +
+        '<svg viewBox="0 0 16 16" width="12" height="12" ' + SVG_ATTRS + '><path d="M1.8 3.6l4-1.4 4.4 1.6 4-1.4v10l-4 1.4-4.4-1.6-4 1.4z M5.8 2.2v10 M10.2 3.8v10" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>Map</button>' +
+        '<button type="button" class="map-link-btn" data-action="map-link" data-key="ravenhq" title="Open huntshowdownravenhq.com\'s map in your browser">' +
+        MAP_EXT_ICON + "ravenhq</button>"
+      : "") + "</p>" +
     '<h1 class="detail-time">' + escapeHtml(formatClock(d.start).slice(0, 5)) + ' <span class="detail-date">' + escapeHtml(formatDateLong(d.start)) + "</span></h1></div>" +
     '<div class="mx-head-aside">' +
     '<span class="save-state ' + recState.save + '" id="markSave">' + escapeHtml(recSaveText()) + "</span>" +

@@ -197,6 +197,7 @@ function switchView(view) {
   if (view === "matches") loadRecordings();
   if (els.statsView) els.statsView.hidden = view !== "stats";
   if (els.musicView) els.musicView.hidden = view !== "music";
+  if (els.mapView) els.mapView.hidden = view !== "map";
   if (els.loadoutsView) els.loadoutsView.hidden = view !== "loadouts";
   if (els.settingsView) els.settingsView.hidden = view !== "settings";
   syncNav();
@@ -209,6 +210,10 @@ function switchView(view) {
     stopStatsPoll();
   }
   if (view === "music") loadMusic();
+  if (view === "map") {
+    loadMap(mapState.pendingOpen);
+    mapState.pendingOpen = null;
+  }
   if (view === "loadouts") loadLoadouts();
   if (view === "settings") loadSettings();
 }
@@ -329,7 +334,7 @@ async function openInExplorer(kind, name) {
 }
 
 function openFolder(kind) {
-  if (["raw", "shorts", "base", "music"].indexOf(kind) === -1) return;
+  if (["raw", "shorts", "base", "music", "maps"].indexOf(kind) === -1) return;
   openInExplorer(kind);
 }
 

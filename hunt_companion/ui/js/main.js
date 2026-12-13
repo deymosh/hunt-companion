@@ -18,6 +18,7 @@ function init() {
     watcherBtn: document.getElementById("watcherBtn"),
     toast: document.getElementById("toast"),
     musicView: document.getElementById("musicView"),
+    mapView: document.getElementById("mapView"),
     loadoutsView: document.getElementById("loadoutsView"),
     matchesView: document.getElementById("matchesView"),
     settingsView: document.getElementById("settingsView"),
