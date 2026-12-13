@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/11-matches.css">
   <link rel="stylesheet" href="css/12-loadouts.css">
   <link rel="stylesheet" href="css/13-shell.css">
+  <link rel="stylesheet" href="css/14-map.css">
 </head>
 <body>
   <div id="app">
@@ -36,6 +37,7 @@
         <button type="button" class="nav-tab" data-action="nav" data-view="clips" aria-current="page">Clips</button>
         <button type="button" class="nav-tab" data-action="nav" data-view="matches">Matches</button>
         <button type="button" class="nav-tab" data-action="nav" data-view="stats">Stats</button>
+        <button type="button" class="nav-tab" data-action="nav" data-view="map">Map</button>
         <button type="button" class="nav-tab" data-action="nav" data-view="loadouts">Loadouts</button>
         <button type="button" class="nav-tab" data-action="nav" data-view="music">Music</button>
         <button type="button" class="nav-tab" data-action="nav" data-view="settings">Settings</button>
@@ -89,6 +91,7 @@
         <div id="detail" class="detail"></div>
         <section id="matchesView" class="matches-view" aria-label="Match recordings" hidden></section>
         <section id="statsView" class="page-view stats-view" aria-label="Stats" hidden></section>
+        <section id="mapView" class="page-view map-view" aria-label="Map" hidden></section>
         <section id="loadoutsView" class="page-view loadouts-view" aria-label="Loadouts" hidden></section>
         <section id="musicView" class="page-view" aria-label="Music" hidden></section>
         <section id="settingsView" class="page-view" aria-label="Settings" hidden></section>
@@ -166,10 +169,16 @@
         </dl>
         <dl class="keys">
           <div class="keys-group">Anywhere</div>
-          <dt><kbd>C</kbd> <kbd>X</kbd> <kbd>S</kbd> <kbd>O</kbd> <kbd>M</kbd> <kbd>,</kbd></dt><dd>Clips, Matches, Stats, Loadouts, Music, Settings</dd>
+          <dt><kbd>C</kbd> <kbd>X</kbd> <kbd>S</kbd> <kbd>P</kbd> <kbd>O</kbd> <kbd>M</kbd> <kbd>,</kbd></dt><dd>Clips, Matches, Stats, Map, Loadouts, Music, Settings</dd>
           <dt><kbd>L</kbd></dt><dd>Watcher log</dd>
           <dt><kbd>?</kbd></dt><dd>This list</dd>
           <dt><kbd>Esc</kbd></dt><dd>Close</dd>
+        </dl>
+        <dl class="keys">
+          <div class="keys-group">Map</div>
+          <dt><kbd>+</kbd><kbd>&minus;</kbd></dt><dd>Zoom in / out (or scroll)</dd>
+          <dt><kbd>Del</kbd></dt><dd>Delete the selected mark</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Stop marking</dd>
         </dl>
       </div>
     </div>
@@ -196,6 +205,7 @@
   <script src="js/loadouts.js" defer></script>
   <script src="js/music.js" defer></script>
   <script src="js/settings.js" defer></script>
+  <script src="js/map.js" defer></script>
   <script src="js/events.js" defer></script>
   <script src="js/main.js" defer></script>
 </body>

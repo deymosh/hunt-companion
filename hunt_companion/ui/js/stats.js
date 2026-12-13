@@ -673,11 +673,13 @@ function matchRowHtml(match, cutoff) {
     "</span>" +
     (start ? '<span class="match-time">' + escapeHtml(formatTime(match.start)) + "</span>" : "") +
     "</div>" +
-    '<div class="match-map" title="' +
-    escapeHtml(mapSlug) +
-    '"><span class="map-mark" aria-hidden="true"></span><span>' +
-    escapeHtml(mapName) +
-    "</span>" + kindTag + "</div>" +
+    '<div class="match-map"><span class="map-mark" aria-hidden="true"></span>' +
+    (MAP_IDS_KNOWN.indexOf(mapSlug) >= 0
+      ? '<button type="button" class="match-map-link" data-action="open-map" data-map="' + escapeHtml(mapSlug) +
+        '" data-match="' + escapeHtml(match.id || "") + '" data-label="' + escapeHtml(start ? formatStamp(match.start) : "") +
+        '" title="Open ' + escapeHtml(mapName) + ' in the Map tab">' + escapeHtml(mapName) + "</button>"
+      : "<span>" + escapeHtml(mapName) + "</span>") +
+    kindTag + "</div>" +
     '<div class="match-length">' +
     escapeHtml(formatStatsMinutes(minutes)) +
     "</div>" +

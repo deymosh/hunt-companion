@@ -57,6 +57,46 @@ function handleClick(event) {
     case "music-pack":
       startMusicPack();
       break;
+    case "map-select":
+      selectMap(actionEl.dataset.map);
+      break;
+    case "map-place":
+      setMapPlace(actionEl.dataset.cat);
+      break;
+    case "map-hide":
+      mapState.hidden[actionEl.dataset.cat] = !mapState.hidden[actionEl.dataset.cat];
+      refreshMapPoints();
+      refreshMapRail();
+      break;
+    case "map-pick":
+      if (event.detail === 0) pickMapPoint(actionEl.dataset.layer, actionEl.dataset.id); // keyboard; the mouse is handled on the sheet
+      break;
+    case "map-zoom":
+      mapZoomButton(Number(actionEl.dataset.dir));
+      break;
+    case "map-delete":
+      deleteSelectedPoint();
+      break;
+    case "map-export":
+      exportMapPoints();
+      break;
+    case "map-download":
+      startMapDownload();
+      break;
+    case "map-link":
+      openMapLink(actionEl.dataset.key);
+      break;
+    case "map-reload":
+      loadMap();
+      break;
+    case "map-ctx-clear":
+      mapState.ctx = null;
+      refreshMapPoints();
+      refreshMapRail();
+      break;
+    case "open-map":
+      openMapForMatch(actionEl.dataset.map, actionEl.dataset.match, actionEl.dataset.label);
+      break;
     case "lo-new":
       if (lo.dirty && !window.confirm("Drop the unsaved changes to this loadout?")) break;
       lo.sel = null;
@@ -273,6 +313,7 @@ function handleInput(event) {
 function handleChange(event) {
   if (!(event.target instanceof Element)) return;
   if (handleLoadoutChange(event.target)) return;
+  if (handleMapChange(event.target)) return;
   const setting = event.target.closest("[data-setting]");
   if (setting && state.configDraft) {
     if (setting.type === "radio" && !setting.checked) return;
@@ -364,6 +405,8 @@ function handleKeydown(event) {
     } else if (isDrawerOpen()) {
       event.preventDefault();
       setDrawer(false);
+    } else if (!isTypingTarget(event.target) && handleMapKey(event)) {
+      event.preventDefault();
     } else if (event.target === els.search && els.search.value) {
       event.preventDefault();
       els.search.value = "";
@@ -410,9 +453,14 @@ function handleKeydown(event) {
     event.preventDefault();
     return;
   }
+  // the Map tab owns Del, + and - while it is open
+  if (handleMapKey(event)) {
+    event.preventDefault();
+    return;
+  }
   // global keys
   const key = event.key;
-  const views = { c: "clips", x: "matches", s: "stats", o: "loadouts", m: "music", ",": "settings" };
+  const views = { c: "clips", x: "matches", s: "stats", p: "map", o: "loadouts", m: "music", ",": "settings" };
   if (views[key.toLowerCase()] && !event.shiftKey) {
     event.preventDefault();
     switchView(views[key.toLowerCase()]);
