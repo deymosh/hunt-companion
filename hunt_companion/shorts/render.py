@@ -65,11 +65,17 @@ LAYOUTS = {
     "follow": "[v2]sendcmd=f=follow.cmd,crop@fol=1080:1080:0:0[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2",
 }
 
-def render_short(merged: Path, segs, game_wav: Path, music: Path | None, out: Path, enc: list[str],
+def render_short(merged: Path, segs, game_wav: Path | None, music: Path | None, out: Path, enc: list[str],
                  music_vol: float, layout: str = "square", follow_dir: Path | None = None,
                  overlay: tuple[float, str] | None = None, music_start: float | None = None) -> None:
+    if game_wav is None and music is None:
+        raise ValueError("a Short needs the game audio or music")
     length = sum(b - a for a, b in segs)
-    cmd = [FFMPEG, "-v", "error", "-y", "-i", str(merged), "-i", str(game_wav)]
+    cmd = [FFMPEG, "-v", "error", "-y", "-i", str(merged)]
+    if game_wav is not None:
+        cmd += ["-i", str(game_wav)]
+    game_idx = 1
+    music_idx = 2 if game_wav is not None else 1
     chain = LAYOUTS[layout]
     if overlay:
         banner = drawtext_banner(*overlay)
@@ -84,13 +90,16 @@ def render_short(merged: Path, segs, game_wav: Path, music: Path | None, out: Pa
         start = music_start if music_start is not None else random.uniform(
             0, max(0.0, min(30.0, mdur - length - 2)))
         cmd += ["-stream_loop", "-1", "-ss", f"{start:.2f}", "-i", str(music)]
-        audio = (f"[1:a]asplit=2[g][gkey];"
-                 f"[2:a]atrim=0:{length:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
-                 f"afade=t=in:d=0.4,afade=t=out:st={max(0, length - 1.5):.3f}:d=1.5,volume={music_vol}[m];"
-                 "[m][gkey]sidechaincompress=threshold=0.04:ratio=5:attack=5:release=300[md];"
-                 "[g][md]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+        bed = (f"[{music_idx}:a]atrim=0:{length:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
+               f"afade=t=in:d=0.4,afade=t=out:st={max(0, length - 1.5):.3f}:d=1.5,volume={music_vol}")
+        if game_wav is None:
+            audio = bed + ",loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        else:
+            audio = (f"[{game_idx}:a]asplit=2[g][gkey];{bed}[m];"
+                     "[m][gkey]sidechaincompress=threshold=0.04:ratio=5:attack=5:release=300[md];"
+                     "[g][md]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     else:
-        audio = "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+        audio = f"[{game_idx}:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
     cmd += ["-filter_complex", f"{video};{audio}", "-map", "[v]", "-map", "[a]", *enc,
             "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{length:.3f}",
             "-movflags", "+faststart", str(out)]

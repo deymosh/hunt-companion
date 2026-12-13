@@ -680,23 +680,21 @@ class App:
         recs = sz(self.raw / hs.REC_DIR)
         parts = {
             "clips": sz(self.raw) - obs - recs, "obs": obs, "recordings": recs, "shorts": sz(self.shorts), "music": sz(self.music),
-            "work": work_groups, "demucs": sz(self.work / "_demucs"),
+            "work": work_groups,
             "app_cache": sum(sz(self.cache / d) for d in ("thumbs", "posters", "obs")),
         }
         free = shutil.disk_usage(self.dirs.media if self.dirs.media.exists() else self.dirs.media.anchor)
         return {"parts": parts, "total": sum(parts.values()), "free": free.free, "disk": free.total}
 
     def clean(self, what: str) -> dict:
-        """Delete regenerable caches. app_cache: thumbnails/posters/OBS remuxes; demucs: separated
-        audio; work: per-fight intermediate files (merged video, wavs) - info.json is kept."""
+        """Delete regenerable caches. app_cache: thumbnails/posters/OBS remuxes; work: per-fight
+        intermediate files (merged video, wavs) - info.json is kept."""
         if self.job and self.job["state"] == "running":
             return {"error": "wait until the render finishes"}
         before = self._disk()["parts"]
         if what == "app_cache":
             for d in ("thumbs", "posters", "obs"):
                 shutil.rmtree(self.cache / d, ignore_errors=True)
-        elif what == "demucs":
-            shutil.rmtree(self.work / "_demucs", ignore_errors=True)
         elif what == "work":
             for e in os.scandir(self.work):
                 if e.is_dir() and not e.name.startswith("_"):
@@ -889,7 +887,7 @@ class App:
         """Render one fight (--group), or every marked fight of a recording that has no Short yet."""
         if layout not in hs.LAYOUTS:
             return 400, {"error": f"unknown layout {layout}"}
-        if audio not in ("auto", "demucs", "keep"):
+        if audio not in ("auto", "music", "keep"):
             return 400, {"error": f"unknown audio {audio}"}
         if recording and not self.find_recording(recording):
             return 404, {"error": "unknown recording"}
@@ -915,7 +913,7 @@ class App:
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                  encoding="utf-8", errors="replace",
                                  creationflags=NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
-            for line in p.stdout:  # text mode splits demucs' \r progress updates into lines too
+            for line in p.stdout:  # text mode splits ffmpeg's \r progress updates into lines too
                 line = line.rstrip()
                 if not line:
                     continue
@@ -928,12 +926,6 @@ class App:
                     if ev["stage"] not in job["stages"]:
                         job["stages"] = job["stages"] + [ev["stage"]]
                     continue
-                m = re.search(r"(\d+)%\|", line)
-                if m:  # demucs/tqdm progress bar
-                    job["pct"] = int(m[1])
-                    continue
-                if "audio: Demucs" in line and "demucs" not in job["stages"]:
-                    job["needs_demucs"] = True
                 job["log"] = (job["log"] + [line])[-200:]
             job["state"] = "done" if p.wait() == 0 else "failed"
         except Exception as e:

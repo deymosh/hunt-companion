@@ -43,7 +43,7 @@ def test_original_kept_when_the_copy_differs_in_size(tmp_path):
 
 
 def test_manual_mode_never_starts_a_render():
-    w = SimpleNamespace(rendering=lambda: False, copies=[], saves=[], to_render={1}, deferred={2},
+    w = SimpleNamespace(rendering=lambda: False, copies=[], saves=[], to_render={1},
                         last_activity=0.0, settle=0.0, render_when="manual", game_on=False)
     assert Watcher.maybe_render(w) is False
-    assert not w.to_render and not w.deferred
+    assert not w.to_render

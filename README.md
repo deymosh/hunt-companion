@@ -6,7 +6,7 @@ A desktop companion for Hunt: Showdown 1896 that runs entirely on your PC. It
 records every match you play, keeps your kills, deaths and maps long after the
 game deletes its logs, tracks what your loadouts cost, and keeps each fight with
 the game, Discord and your mic on separate tracks. When a fight deserves it, one
-click turns it into a vertical Short without your friends' voices.
+click turns it into a vertical Short, without your friends' voices when OBS recorded it.
 
 ```powershell
 .\scripts\setup.ps1
@@ -30,7 +30,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 **Shorts.** Press Render on a fight and it becomes a 1080×1920 Short:
 - the fight's clips are merged and the death screen is cut;
 - the crop follows the action;
-- the audio is the game only, without voices;
+- the audio is the game from OBS's own track, without voices;
 - music starts on the beat and a kill banner fades in.
 
 Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
@@ -61,12 +61,13 @@ archive. The app shows it all and lives in the tray.
   window of its own, not drawn into the game.
 - **Your PC is the whole system.** There's no account and nothing is uploaded. The only
   downloads are the item list and the blank map images from the wiki, and the starter music.
-- **Friends' voices stay out of your Shorts.** The game track is used on its own, or
-  voices are removed when there is no separate track.
+- **Friends' voices stay out of your Shorts** when OBS recorded the fight: its game track
+  is used on its own. Without it, the Short keeps NVIDIA's mix with the voices, or you pick
+  Music only.
 - **No other player's name is stored**, from logs or anywhere else.
 - **Your files stay yours.** Your clips, recordings, Shorts and music live in
-  `%USERPROFILE%\Videos\Hunt Clips`; the app's own files (settings, match archive, caches,
-  models) in `%LOCALAPPDATA%\HuntCompanion`. Deletes go to the Recycle Bin, and setup leaves
+  `%USERPROFILE%\Videos\Hunt Clips`; the app's own files (settings, match archive, caches)
+  in `%LOCALAPPDATA%\HuntCompanion`. Deletes go to the Recycle Bin, and setup leaves
   your own OBS profiles alone.
 
 ## Requirements
@@ -76,15 +77,14 @@ archive. The app shows it all and lives in the tray.
 | OS | Windows 10 or 11 |
 | Game | Hunt: Showdown 1896 on Steam |
 | GPU | NVIDIA with Highlights on for automatic clips. On AMD or Intel graphics, whole matches are recorded and you mark the fights (these encoders are untested on real hardware). |
-| Disk | About 3 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
+| Disk | About 2 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
 
-Setup options: `-Gpu` (CUDA PyTorch, only for training the voice separator),
-`-NoObs`, `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`, `-NoMaps`.
+Setup options: `-NoObs` (NVIDIA clips only: Shorts keep the original mix), `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`, `-NoMaps`.
 
 ## Documentation
 
 - [Guide](docs/guide.md): every tab, the watcher, OBS settings by hand, manual mode, the
-  command line, the item list, music and the voice separator.
+  command line, the item list and music.
 - [Internals](docs/internals.md): how it works, and the measurements behind each threshold.
 - [Roadmap](docs/roadmap.md): what's planned, and what was decided against.
 
@@ -102,7 +102,7 @@ One package, `hunt_companion/`, and every command is
 .\venv\Scripts\python.exe -m ruff check --select F hunt_companion tools tests
 ```
 
-The tests need no game, ffmpeg or torch. CI runs them on Windows for every push and pull request.
+The tests need no game or ffmpeg. CI runs them on Windows for every push and pull request.
 
 ## Legal
 
@@ -115,5 +115,5 @@ map images are Crytek's art: setup downloads them from the wiki onto your PC, an
 never part of this repository. The shared map marks are our own work under CC0.
 
 Hunt Companion is MIT licensed ([LICENSE](LICENSE)). Dependencies keep their own
-licences: Demucs (MIT), PyTorch (BSD), pywebview (BSD) and numpy (BSD). FFmpeg and OBS
+licences: pywebview (BSD) and numpy (BSD). FFmpeg and OBS
 (GPL) are installed separately with winget and are not bundled.

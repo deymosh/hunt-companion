@@ -395,6 +395,7 @@ function updateDetailHeader(group) {
   if (!group.short) {
     /* no Short: the old render's audio note would be stale */
   } else if (group.audio_source === "obs") notes.push("Short uses the OBS game track");
+  else if (group.audio_source === "music") notes.push("Short has music only");
   else if (group.audio_source === "demucs") notes.push("Short has voices removed");
   else if (group.audio_source === "mix") notes.push("Short keeps the original mix");
   const m = group.match;
@@ -1054,9 +1055,9 @@ function buildRender(group) {
     '<div class="field">' +
     '<label for="audioSelect">Audio</label>' +
     '<div class="select-wrap"><select id="audioSelect" data-select="audio">' +
-    '<option value="auto">Auto (OBS track, else voice removal)</option>' +
-    '<option value="demucs">Voice removal (Demucs)</option>' +
-    '<option value="keep">Keep original mix</option>' +
+    '<option value="auto">Auto (OBS game track, else original mix)</option>' +
+    '<option value="music">Music only</option>' +
+    '<option value="keep">Original mix, with voices</option>' +
     "</select></div>" +
     '<p class="hint" id="audioHint"></p>' +
     "</div>" +
@@ -1067,7 +1068,7 @@ function buildRender(group) {
 
   const select = document.getElementById("audioSelect");
   if (select) {
-    select.value = state.audio === "demucs" || state.audio === "keep" ? state.audio : "auto";
+    select.value = state.audio === "music" || state.audio === "keep" ? state.audio : "auto";
   }
   const hint = document.getElementById("audioHint");
   if (hint) hint.textContent = audioHintText(group);
@@ -1080,7 +1081,7 @@ function syncRenderGroupBits(group) {
   if (!panel) return;
   const select = document.getElementById("audioSelect");
   if (select) {
-    const wanted = state.audio === "demucs" || state.audio === "keep" ? state.audio : "auto";
+    const wanted = state.audio === "music" || state.audio === "keep" ? state.audio : "auto";
     if (select.value !== wanted) select.value = wanted;
   }
   const hint = document.getElementById("audioHint");
@@ -1096,15 +1097,15 @@ function syncRenderGroupBits(group) {
 
 function audioHintText(group) {
   if (state.audio === "keep") {
-    return "Keeps the original mix, including voices. Use it only when you want the raw sound.";
+    return "Keeps NVIDIA's mix: the game with Discord and your mic. For when the callouts are the point.";
   }
-  if (state.audio === "demucs") {
-    return "Separates voices with Demucs. Some in-game screams may be removed too.";
+  if (state.audio === "music") {
+    return "Mutes the game: the Short has the music alone.";
   }
   if (group && (group.audio_source === "obs" || groupHasObs(group))) {
-    return "Uses the clean OBS game track when it exists; otherwise removes voices with Demucs.";
+    return "Uses the OBS game track: the game sound, no voices.";
   }
-  return "No OBS replay for this fight, so voices are removed with Demucs.";
+  return "No OBS replay for this fight, so the Short keeps NVIDIA's mix, voices included. Pick Music only to leave them out.";
 }
 
 function syncRenderButton() {
@@ -1184,10 +1185,7 @@ function renderJobArea() {
 }
 
 function jobProgress(job) {
-  const seen = Array.isArray(job.stages) ? job.stages : [];
-  const order = ["prepare"];
-  if (job.needs_demucs || seen.indexOf("demucs") !== -1 || job.audio === "demucs") order.push("demucs");
-  order.push("render");
+  const order = ["prepare", "render"];
   let cur = job.stage === "scan" || job.stage === "start" ? "prepare" : job.stage;
   const finished = job.state !== "running";
   if (cur === "short" || cur === "done") cur = "render";
@@ -1204,9 +1202,6 @@ function jobProgress(job) {
     } else if (i === curIdx) {
       if (finished) {
         cls = "failed";
-      } else if (name === "demucs" && Number.isFinite(job.pct)) {
-        cls = "active";
-        frac = job.pct / 100;
       } else {
         cls = "active indeterminate";
       }
@@ -1215,9 +1210,10 @@ function jobProgress(job) {
   });
   const total = stages.reduce(function (sum, s) { return sum + s.frac; }, 0) / stages.length;
   let text;
-  if (job.state === "done") text = "Short ready";
+  if (job.state === "done" && (job.stages || []).indexOf("skipped") !== -1) {
+    text = "Not rendered: Music only, but the music folder is empty.";
+  } else if (job.state === "done") text = "Short ready";
   else if (job.state === "failed") text = "Stopped at: " + (STAGE_LABELS[order[curIdx]] || order[curIdx]);
-  else if (order[curIdx] === "demucs") text = "Removing voices" + (Number.isFinite(job.pct) ? " · " + job.pct + "%" : "") + " (the slow step, about 35 s per clip)";
   else text = (STAGE_LABELS[order[curIdx]] || "Working") + "…";
   const start = parseIso(job.started);
   const end = job.ended ? parseIso(job.ended) : new Date();

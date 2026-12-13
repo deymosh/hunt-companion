@@ -1,4 +1,4 @@
-# Test and dev-tool dependencies. CI installs just these: no torch, Demucs or ffmpeg needed.
+# Test and dev-tool dependencies. CI installs just these: no ffmpeg needed.
 pytest
 ruff
 numpy

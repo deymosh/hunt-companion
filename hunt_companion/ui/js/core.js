@@ -71,7 +71,7 @@ const state = {
 
 const VIEWS = ["clips", "matches", "stats", "map", "loadouts", "music", "settings"];
 const NIGHT_START_H = 6;
-const STAGE_LABELS = { prepare: "Align clips", follow: "Track action", demucs: "Remove voices", render: "Encode Short" };
+const STAGE_LABELS = { prepare: "Align clips", follow: "Track action", render: "Encode Short" };
 
 const polls = {
   statusTimer: null,

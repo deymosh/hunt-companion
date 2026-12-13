@@ -5,20 +5,19 @@ Pipeline (all local):
   2. Merge clips that overlap in time (double kills, kill-then-death) using audio
      cross-correlation to find the exact overlap.
   3. Cut a window around the action and drop death screens (dark, static, confirmed by Game.log).
-  4. Game-only audio: when every clip in the group has an OBS replay (raw/obs/<clip stem>.obs.mkv,
-     saved by the watcher), use its track 1 (Hunt application audio), aligned to the NVIDIA clip by
-     cross-correlation. Otherwise remove the voices (mic + Discord) with Demucs.
-  5. Render 1080x1920 60 fps, with music mixed in under the game audio.
+  4. Audio: the OBS game track (track 1 = Hunt application audio) when every clip in the group has
+     an OBS replay (raw/obs/<clip stem>.obs.mkv, saved by the watcher) and it aligns to the NVIDIA
+     clip by cross-correlation; otherwise the original mix, voices included. Music only (no game
+     audio at all) is an explicit choice.
+  5. Render 1080x1920 60 fps, with music mixed in under the game audio (or the music alone).
 
   venv\\Scripts\\python.exe -m hunt_companion render [--dry-run] [--only N] [--force] ...
 """
 from __future__ import annotations
 
 import argparse
-import filecmp
 import json
 import random
-import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -30,7 +29,7 @@ from hunt_companion.shorts.clips import FPS, group_clips, load_events, load_reco
 from hunt_companion.shorts.align import obs_game_track
 from hunt_companion.shorts.cuts import confirm_deaths, death_runs, frame_stats, keep_segments, output_time, trim_black_tail
 from hunt_companion.shorts.merge import attach_recording, build_rec_timeline, build_timeline, render_merged, render_rec_merged
-from hunt_companion.shorts.voices import extract_audio, separate_voices, separator_model
+from hunt_companion.shorts.voices import audio_source, extract_audio
 from hunt_companion.shorts.music import MUSIC_EXT, beat_start, music_features, pick_music
 from hunt_companion.shorts.render import LAYOUTS, kill_banner, pick_encoder, render_short
 
@@ -56,16 +55,12 @@ def main() -> None:
                          "square (fixed centre crop), 4x3, stack (full + zoom), fit (old)")
     ap.add_argument("--pre-roll", type=float, default=cfg["pre_roll"], help="seconds kept before the first kill")
     ap.add_argument("--post-roll", type=float, default=cfg["post_roll"], help="seconds kept after the last event")
-    ap.add_argument("--audio", choices=("auto", "demucs", "keep"), default=cfg["audio"],
-                    help="auto: OBS game track, else Demucs; demucs: always Demucs; keep: mixed audio with voices")
+    ap.add_argument("--audio", choices=("auto", "music", "keep"), default=cfg["audio"],
+                    help="auto: OBS game track, else the original mix; music: music only; "
+                         "keep: original mixed audio with voices")
     ap.add_argument("--overlay", choices=("off", "kills"), default=cfg["overlay"],
                     help="kills: brass KILL / DOUBLE KILL banner near the kill (default), off: clean")
-    ap.add_argument("--separator", choices=("htdemucs_ft", "huntvoice"), default=cfg["separator"],
-                    help="voice removal model when Demucs is needed (huntvoice = fine-tuned, see tools/sep_train.py)")
     ap.add_argument("--keep-voices", action="store_true", help="same as --audio keep")
-    ap.add_argument("--no-obs", action="store_true", help="same as --audio demucs")
-    ap.add_argument("--obs-only", action="store_true",
-                    help="only render groups whose OBS game track is usable (no Demucs: light, for between matches)")
     ap.add_argument("--group", help="only this group, by name (e.g. 2026-12-09_011625_kill)")
     ap.add_argument("--recording", help="only fights marked on this full-match recording (id = match start)")
     ap.add_argument("--since", help="only groups whose last clip is at/after this time, 'YYYY-MM-DD HH:MM:SS'")
@@ -73,10 +68,8 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="only print the plan")
     args = ap.parse_args()
     require_tools()
-    args.keep_voices = args.keep_voices or args.audio == "keep"
-    args.no_obs = args.no_obs or args.audio == "demucs"
-    if args.obs_only and (args.no_obs or args.keep_voices):
-        sys.exit("--obs-only needs the OBS game track (drop --no-obs / --keep-voices)")
+    if args.keep_voices:
+        args.audio = "keep"
 
     from hunt_companion import appdirs
     dirs = appdirs.resolve(args.base)
@@ -147,16 +140,13 @@ def main() -> None:
         if args.dry_run:
             continue
         game_wavs = None
-        rec_clean = False
-        if g.rec:  # one file, game track 1 built in: no replay alignment, no Demucs (unless track 1 is silent)
-            rec_clean = render_rec_merged(g, merged)
-            if not rec_clean and not args.keep_voices:
-                if args.obs_only:
-                    print("    deferred: recording's game track is silent, needs Demucs")
-                    progress("deferred", group=name, reason="recording game track silent")
-                    continue
-                print("    audio: Demucs (recording's track 1 is silent - Hunt audio capture not hooked?)")
-        elif not args.keep_voices and not args.no_obs:
+        clean = False
+        why = ""
+        if g.rec:  # one file, game track 1 built in: no replay alignment
+            clean = render_rec_merged(g, merged)
+            if not clean:
+                why = "the recording's track 1 is silent (Hunt audio capture not hooked?)"
+        elif args.audio == "auto":
             missing = [c for c in g.clips if not c.obs]
             if missing:
                 why = f"no OBS replay for {', '.join(f'#{c.idx:02d}' for c in missing)}"
@@ -167,16 +157,19 @@ def main() -> None:
                     if why:
                         game_wavs = None
                         break
-            if game_wavs is None:
-                if args.obs_only:
-                    print(f"    deferred: needs Demucs ({why}) - rendered later (--obs-only)")
-                    progress("deferred", group=g.name, reason=why)
-                    continue
-                print(f"    audio: Demucs ({why})")
-        elif args.obs_only:
-            print("    deferred: needs Demucs - rendered later (--obs-only)")
-            progress("deferred", group=g.name, reason="no OBS track")
+                clean = game_wavs is not None
+        # keep plays the original mix and music has no game audio: neither aligns OBS tracks
+        source = audio_source(args.audio, clean, bool(music))
+        if source is None:
+            print("    skipped: music only, but the music folder is empty")
+            progress("skipped", group=name, reason="no music")
             continue
+        if source == "obs":
+            print("    audio: OBS game track")
+        elif source == "music":
+            print("    audio: music only")
+        else:
+            print("    audio: original mix, with voices" + (f" ({why})" if why else ""))
         if not g.rec:
             render_merged(g, merged, game_wavs)
         total = probe_duration(merged)
@@ -207,43 +200,22 @@ def main() -> None:
             follow_info = follow.build(merged, gdir / "follow.cmd", FFMPEG, FPS, segs)
             print(f"    follow crop: mean offset {follow_info['mean_offset']:+.0f} px, "
                   f"off centre {follow_info['off_centre_share']:.0%} of the time")
-        clean = game_wavs is not None or rec_clean
-        wav = gdir / ("game_obs.wav" if clean else "game.wav")
-        extract_audio(merged, segs, wav, track=1 if clean else 0)
-        if clean:
-            print("    audio: OBS game track (no Demucs needed)")
-        plans.append((g, merged, segs, wav, out, clean, follow_info, overlay, n_kills))
+        wav = None
+        if source != "music":
+            wav = gdir / ("game_obs.wav" if source == "obs" else "game.wav")
+            extract_audio(merged, segs, wav, track=1 if source == "obs" else 0)
+        plans.append((g, merged, segs, wav, out, source, follow_info, overlay, n_kills))
 
     if not plans:
         print("nothing to render")
         if not args.dry_run:
             progress("done", n=0)
         return
-    sep_dir = work / "_demucs"
-    sep_model = separator_model(args.separator, dirs.models)
-    if not args.keep_voices:
-        # demucs names output folders after the input file stem, so give each a unique stem.
-        # A cached result is reused only if it was made from byte-identical audio.
-        staged = []
-        for _, _, _, w, _, clean, _, _, _ in plans:
-            if clean:
-                continue
-            s = sep_dir / "in" / f"{w.parent.name}.wav"
-            done = (sep_dir / sep_model[0] / w.parent.name / "no_vocals.wav").exists()
-            if done and s.exists() and filecmp.cmp(w, s, shallow=False):
-                continue
-            s.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(w, s)
-            staged.append(s)
-        if staged:
-            progress("demucs", n=len(staged))
-            separate_voices(staged, sep_dir, sep_model)
-
     enc = pick_encoder()
     print(f"rendering with {enc[1]} ...")
-    for i, (g, merged, segs, wav, out, clean, follow_info, overlay, n_kills) in enumerate(plans):
+    for i, (g, merged, segs, wav, out, source, follow_info, overlay, n_kills) in enumerate(plans):
         progress("render", group=g.name, i=i, n=len(plans), encoder=enc[1])
-        game = wav if args.keep_voices or clean else sep_dir / sep_model[0] / g.name / "no_vocals.wav"
+        game = wav
         track = pick_music(music, {p: music_feat(p) for p in music}, n_kills, used_tracks) if music else None
         mstart = None
         if track:
@@ -253,7 +225,7 @@ def main() -> None:
         gdir = work / g.name
         render_short(merged, segs, game, track, out, enc, args.music_vol, args.layout,
                      follow_dir=gdir if follow_info else None, overlay=overlay, music_start=mstart)
-        info = {"audio_source": "obs" if clean else ("mix" if args.keep_voices else "demucs"),
+        info = {"audio_source": source,
                 "layout": args.layout, "music": track.name if track else None, "music_vol": args.music_vol,
                 "music_start": round(mstart, 2) if mstart is not None else None,
                 "music_bpm": feats[track]["bpm"] if track else None,

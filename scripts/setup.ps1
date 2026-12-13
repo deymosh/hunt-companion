@@ -1,13 +1,12 @@
-# One-time setup (safe to re-run): ffmpeg, Python 3.12 venv, PyTorch + Demucs, OBS + its configuration,
-# and the auto-start watcher.
-#   .\scripts\setup.ps1              everything (CPU PyTorch: enough for voice removal, ~35s per clip)
-#   .\scripts\setup.ps1 -Gpu         CUDA PyTorch (~2.5 GB, needed for training, much faster)
-#   .\scripts\setup.ps1 -NoObs       skip installing/configuring OBS (NVIDIA + Demucs only)
+# One-time setup (safe to re-run): ffmpeg, Python 3.12 venv, OBS + its configuration, and the
+# auto-start watcher.
+#   .\scripts\setup.ps1              everything
+#   .\scripts\setup.ps1 -NoObs       skip installing/configuring OBS (NVIDIA clips only: Shorts keep the original mix)
 #   .\scripts\setup.ps1 -NoStartup   don't start the watcher at logon
 #   .\scripts\setup.ps1 -NoMusic     skip the copyright-safe starter music pack (~42 MB, tools\music_pack.py)
 #   .\scripts\setup.ps1 -NoItems     skip the item/price list from huntshowdown.wiki.gg (tools\hunt_items.py)
 #   .\scripts\setup.ps1 -NoMaps      skip the blank map images from huntshowdown.wiki.gg (~25 MB, tools\map_images.py)
-param([switch]$Gpu, [switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems, [switch]$NoMaps)
+param([switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems, [switch]$NoMaps)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot   # the checkout (this script lives in scripts\)
 Set-Location -LiteralPath $root            # python -m hunt_companion needs the checkout as working folder
@@ -25,10 +24,7 @@ if (-not (Test-Path $py)) {
 if (-not (Test-Path "$root\venv")) { & $py -m venv "$root\venv" }
 $vp = "$root\venv\Scripts\python.exe"
 & $vp -m pip install -q --upgrade pip
-$index = if ($Gpu) { 'https://download.pytorch.org/whl/cu124' } else { 'https://download.pytorch.org/whl/cpu' }
-& $vp -m pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url $index
 & $vp -m pip install -q -r "$root\requirements.txt"
-& $vp -c "import torch, demucs; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
 
 if (-not $NoObs) {
     if (-not (Test-Path "$env:ProgramFiles\obs-studio\bin\64bit\obs64.exe")) {

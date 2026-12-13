@@ -5,7 +5,8 @@ For every new clip in %LOCALAPPDATA%\\Temp\\Highlights\\Hunt  Showdown:
      moment is captured with separate tracks: 1 = Hunt only, 2 = Discord, 3 = mic
   2. copy the NVIDIA clip to Hunt Clips\\raw, move the OBS replay to raw\\obs\\<clip stem>.obs.mkv
   3. once the fight is over (no new clip for --settle s) and, by default, once Hunt has closed,
-     run the render command for the new groups. It uses the OBS game track instead of Demucs.
+     run the render command for the new groups. Shorts use the OBS game track; without a usable
+     one they keep the original mix, voices included.
 
 While Hunt (HuntGame.exe) is running, OBS is started (minimised to tray) with the replay buffer on;
 the buffer is stopped when Hunt exits. Logs go to %LOCALAPPDATA%\\HuntCompanion\\logs\\watcher.log.
@@ -213,7 +214,6 @@ class Watcher:
         self.saves: list[Save] = []
         self.last_save: tuple[float, Path] | None = None  # (time, stored file) of the last finished save
         self.to_render: set[datetime] = set()
-        self.deferred: set[datetime] = set()  # fights left for later because they need Demucs
         self.last_activity = 0.0
         self.game_on = False
         self.cl = None
@@ -398,7 +398,7 @@ class Watcher:
         cl = self.client()
         try:
             if not cl or not cl.send("GetReplayBufferStatus", raw=True).get("outputActive"):
-                log.warning("  OBS replay buffer not running - NVIDIA clip only (Demucs will be used)")
+                log.warning("  OBS replay buffer not running - NVIDIA clip only (the Short keeps the original mix)")
                 return
             try:
                 prev = cl.send("GetLastReplayBufferReplay", raw=True).get("savedReplayPath")
@@ -777,55 +777,47 @@ class Watcher:
         """Start a render in the background when the settings allow it. True if one was started."""
         if self.rendering() or self.copies or self.saves:
             return False
-        pending = self.to_render | self.deferred
-        if not pending or time.time() - self.last_activity < self.settle:
+        if not self.to_render or time.time() - self.last_activity < self.settle:
             return False
-        mode, obs_only = self.render_when, False
+        mode = self.render_when
         if mode == "manual":
             self.to_render.clear()  # fights wait in the app's Clips tab until the user renders them
-            self.deferred.clear()
             return False
         if self.game_on and mode != "while_playing":
-            if mode != "between_matches" or not self.to_render:
-                return False  # after_hunt, or only Demucs fights left: wait until Hunt closes
-            # between matches: right after a logged match end (in the menu), OBS-track fights only
+            if mode != "between_matches":
+                return False  # after_hunt: wait until Hunt closes
+            # between matches: right after a logged match end (in the menu), every pending fight
             if self.in_match is not False or time.time() - self.match_ended < 10:
                 return False
-            obs_only, pending = True, set(self.to_render)
-        since = min(pending)
+        since = min(self.to_render)
         self.to_render.clear()
-        if not obs_only:
-            self.deferred.clear()
         cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.a.dirs.base_args(),
-               "--since", since.isoformat(sep=" "), *(["--obs-only"] if obs_only else []), *self.a.shorts_arg]
-        log.info("rendering%s: render --since %s", " between matches (OBS tracks only)" if obs_only else "",
-                 since)
+               "--since", since.isoformat(sep=" "), *self.a.shorts_arg]
+        log.info("rendering: render --since %s", since)
         # while Hunt runs, render at idle priority so it never competes with the game
         prio = subprocess.IDLE_PRIORITY_CLASS if self.game_on else subprocess.BELOW_NORMAL_PRIORITY_CLASS
-        self.render_thread = threading.Thread(target=self._render, args=(cmd, prio, obs_only), daemon=True)
+        self.render_thread = threading.Thread(target=self._render, args=(cmd, prio), daemon=True)
         self.render_thread.start()
         return True
 
-    def _render(self, cmd: list[str], prio: int, obs_only: bool):
+    def _render(self, cmd: list[str], prio: int):
         try:
             p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                  encoding="utf-8", errors="replace", creationflags=prio | subprocess.CREATE_NO_WINDOW)
             for line in p.stdout:
                 line = line.rstrip()
-                if not line or "%|" in line:  # skip demucs progress bars
+                if not line:
                     continue
                 if line.startswith("@@progress "):
                     ev = json.loads(line[11:])
-                    if ev["stage"] == "deferred":
-                        self.deferred.add(datetime.strptime(ev["group"][:17], "%Y-%m-%d_%H%M%S"))
+                    if ev["stage"] == "skipped":
+                        log.info("skipped %s: %s", ev["group"], ev["reason"])
                     elif ev["stage"] == "short":
                         log.info("Short ready: %s (%s audio)", Path(ev["path"]).name, ev["audio"])
                     continue
                 log.info("  | %s", line)
             if p.wait() != 0:
                 log.error("render failed (exit %d)", p.returncode)
-            if obs_only and self.deferred:
-                log.info("%d fight(s) need Demucs: rendered after Hunt closes", len(self.deferred))
         except Exception:
             log.exception("render failed")
 
@@ -879,7 +871,8 @@ def main():
     # defaults come from config.json (Settings in the app); these flags override it
     ap.add_argument("--settle", type=float, default=None, help="seconds without new clips before rendering")
     ap.add_argument("--render-while-playing", action="store_true", help="don't wait for Hunt to close")
-    ap.add_argument("--no-obs", action="store_true", help="don't use OBS at all (NVIDIA + Demucs only)")
+    ap.add_argument("--no-obs", action="store_true",
+                    help="don't use OBS at all (NVIDIA clips only: Shorts keep the original mix)")
     ap.add_argument("--keep-buffer", action="store_true", help="leave the replay buffer on when Hunt closes")
     ap.add_argument("--shorts-arg", action="append", default=[], help="extra arg for the render command (repeatable)")
     ap.add_argument("--assume-game", action="store_true", help=argparse.SUPPRESS)  # testing without Hunt

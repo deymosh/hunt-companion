@@ -25,8 +25,8 @@ def require_tools() -> None:
 
 FFMPEG, FFPROBE = find_tool("ffmpeg"), find_tool("ffprobe")
 
-# The watcher runs us from pythonw.exe (no console), so every console child (ffmpeg, ffprobe,
-# demucs) would otherwise allocate its own console window. During a render that is a storm of
+# The watcher runs us from pythonw.exe (no console), so every console child (ffmpeg, ffprobe)
+# would otherwise allocate its own console window. During a render that is a storm of
 # flashing cmd windows. CREATE_NO_WINDOW keeps every child silent.
 NOWIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 

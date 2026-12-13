@@ -86,7 +86,7 @@ def obs_offset(c: Clip, sr: int = 4000) -> tuple[float, float, float, np.ndarray
 
 def obs_game_track(c: Clip, out: Path, sr: int = 4000) -> str | None:
     """Write the OBS game-only track (track 1) aligned to NVIDIA clip `c`. Returns None on success,
-    else the reason it can't be trusted (the caller then falls back to Demucs)."""
+    else the reason it can't be trusted (the caller then falls back to the original mix)."""
     n = audio_streams(c.obs)
     if n < 1:
         return "OBS replay has no audio"

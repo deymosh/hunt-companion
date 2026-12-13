@@ -10,7 +10,7 @@ Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can 
 - **Clips**: fights grouped by match (map and time from Game.log), with thumbnails, kill and death badges, and the NVIDIA clip. When an OBS replay exists, there's a **Tracks** player that lets you mute each of Game, Discord and Mic and set its volume. Game and Discord play at the NVIDIA clip's loudness (OBS records them quieter). It also has a Short preview, **Render / Re-render** with a layout picker (follow, square, 4:3, stack, fit; keys 1–5), music volume and audio source, a live render log, and "Show in Explorer".
 - The fight list has search and filters (Kills, Has Short, Has tracks, favorites). Kills show as tally marks on the thumbnail; death-only fights are greyed. Players show the frame of the event before you press play.
 - Each fight can be favorited or deleted (only the Short, or the whole fight). Deleted files go to the Recycle Bin.
-- Rendering shows its stages (align clips, remove voices with a percentage, encode) in the Render panel and in the top bar.
+- Rendering shows its stages (align clips, encode) in the Render panel and in the top bar.
 - **Stats**: every number says where it comes from: chips under the totals give each source's coverage (Game.log for every match, NVIDIA clips since clip capture began, summary screens since summary reading began). Totals; per map: share of time, extraction rate, K/D over the matches since clip capture and mean Hunt Dollars; matches per night (06:00 to 06:00). **Earnings** sums the summary screens: Hunt Dollars, XP, bounty, monsters, Blood Bonds, event points and Judgment Marks per match and per hour, the mean when you extracted against when you died (with how many of each), the total, your best match and how many matches read that value. **Sessions** shows K/D per night next to the extraction rate over your last 30 finished matches (each night's own rate as a faint tick), and one row per night with matches, time, maps, Hunt Dollars and XP, extractions and K/D. The match history from Game.log reads Extracted or Died (a dash when the log has no clear end, e.g. after alt-F4 or a crash) with every summary value in its own column. The extraction rate counts only matches with a known result. Failed joins are listed but not counted; matches under 3 minutes are tagged "short".
 - **Matches** (manual mode): full-match recordings on a timeline. Mark kills and deaths (or fix ones NVIDIA missed), then render the marked fights like any other.
 - **Map** (key P): the four maps with your own marks, in five groups, each with its own badge shape and colour: spawns and exits (hunter spawn, extraction wagon and boat), threats (Rotjaw, Hellborn), places (compound names, hunting and watch towers, workbench, armory, cash register, dog kennel, chicken coop, easter egg), supply (firefighter, military, medical, clockmaker's and postal supply, beetle cocoon) and your own clues, fights and notes. Compound names are written on the map as text. Pick a mark on the right, then click the map; click a mark to name it, change its category or delete it, and drag your own marks to move them. Scroll or **+**/**−** to zoom, drag to move around. The eye on each group hides it, Shift+click hides one kind of mark, and the shared layer (marks that come with the app) can be switched off. A map name in Stats > Matches, or the Map button on a match recording, opens that map for that match: new marks are linked to it and its fights are ringed. "ravenhq map" opens huntshowdownravenhq.com's map in your browser. See Map layer below.
@@ -28,7 +28,7 @@ The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder sho
 | Folder | What's in it |
 |---|---|
 | `%USERPROFILE%\Videos\Hunt Clips` | What you browse: `raw\` (NVIDIA clips, `obs\` replays, `matches\` recordings and their marks), `shorts\`, `music\`, and `obs_buffer\` (where OBS writes before the watcher files a replay). |
-| `%LOCALAPPDATA%\HuntCompanion` | The app's own files: `config.json`, `data\` (match archive, records, summaries, items, map images), `work\` (render work files and caches), `models\`, `training\`, `logs\` (`app.log`, `watcher.log`). |
+| `%LOCALAPPDATA%\HuntCompanion` | The app's own files: `config.json`, `data\` (match archive, records, summaries, items, map images), `work\` (render work files and caches), `logs\` (`app.log`, `watcher.log`). |
 
 The Videos folder is wherever Windows has it (another drive or OneDrive included). `--base DIR` on `app`, `watcher` and `render` puts both parts in one folder instead (test instances); the app passes it on to the renders and the watcher it starts. Versions before this layout kept everything in `Hunt Clips`: to keep your settings and archive, stop the watcher and the app and move `config.json`, `data`, `work`, `models`, `training` and the `*.log` files to the new folder (logs into `logs\`).
 
@@ -72,9 +72,9 @@ The watcher (`python -m hunt_companion watcher`) runs in the background (`script
 1. When `HuntGame.exe` starts, it launches OBS minimized to the tray and turns on the replay buffer (45 s). It turns the buffer off again when Hunt closes.
 2. NVIDIA Highlights writes a clip into `%LOCALAPPDATA%\Temp\Highlights\Hunt  Showdown`. The watcher then immediately sends OBS `SaveReplayBuffer`, so the same moment is saved with separate tracks.
 3. The NVIDIA clip is copied to `raw\` (with Settings > Watcher > Remove NVIDIA's copy on, NVIDIA's file is then deleted once the copy is verified, so the clip isn't stored twice; NVIDIA's gallery no longer lists it), and the OBS replay is moved to `raw\obs\<clip name>.obs.mkv`. Clips that appear within 3 s of each other (kill + death) share one replay. By default the replay's video is dropped right away and only its three audio tracks are kept (about 3 MB instead of 150 MB). The Shorts only use the audio, and the app's Tracks player shows the NVIDIA picture instead. To keep the video, turn on Settings > Watcher > Keep OBS video.
-4. Rendering follows Settings > Watcher > When to render. The default is **manual**: fights wait in the Clips tab until you press Render. **Between matches** renders fights with OBS tracks right after Game.log logs a match end (idle priority, GPU encoder), and fights that need voice removal wait until Hunt closes; **after Hunt closes** and **as soon as a fight ends** are the other choices. A fight counts as finished after 60 s without a new clip. `--render-while-playing` forces immediate renders.
+4. Rendering follows Settings > Watcher > When to render. The default is **manual**: fights wait in the Clips tab until you press Render. **Between matches** renders new fights right after Game.log logs a match end (idle priority, GPU encoder); **after Hunt closes** and **as soon as a fight ends** are the other choices. A fight counts as finished after 60 s without a new clip. `--render-while-playing` forces immediate renders.
 
-The renderer aligns each OBS replay to its NVIDIA clip by audio cross-correlation **on OBS track 1 itself** (the tracks are not sample-aligned with each other, so they must not be summed). It then uses that track as the game audio, so Demucs isn't needed and hunter screams stay in. If the replay is missing or can't be trusted, it falls back to Demucs automatically: low correlation, too short, or a silent track 1 (meaning the game wasn't hooked). Verified with Hunt running: track 1 correlates 0.31–0.69, wrong lags under 0.05.
+The renderer aligns each OBS replay to its NVIDIA clip by audio cross-correlation **on OBS track 1 itself** (the tracks are not sample-aligned with each other, so they must not be summed). It then uses that track as the game audio: the game sound with hunter screams, and no voices. If the replay is missing or can't be trusted (low correlation, too short, or a silent track 1, meaning the game wasn't hooked), the Short keeps NVIDIA's own mix, which has the game with Discord and the mic. The Render panel's Audio choice (and `--audio`) picks between **Auto** (the OBS game track, else the original mix), **Music only** (no game sound, no voices) and **Original mix, with voices** (`keep`). Music only with an empty music folder skips the fight. Verified with Hunt running: track 1 correlates 0.31–0.69, wrong lags under 0.05.
 
 ## OBS settings
 
@@ -137,25 +137,7 @@ Dark, still footage is only cut as the death screen when Game.log shows the deat
 
 By default a brass "KILL" / "DOUBLE KILL" banner fades in near the kill (Settings > Overlay; `--overlay off` disables it). Encoder-black frames at the very end are trimmed automatically, and music is picked per fight by tempo and loudness (more kills -> faster track) and starts on a beat when the music folder has tracks.
 
-The finished Shorts go to `...\Videos\Hunt Clips\shorts`. Working files go to `work\` in the app folder (`%LOCALAPPDATA%\HuntCompanion`), and the voice-removal results there are reused on the next run.
+The finished Shorts go to `...\Videos\Hunt Clips\shorts`. Working files go to `work\` in the app folder (`%LOCALAPPDATA%\HuntCompanion`). They are rebuilt on the next render, so Settings > Storage can clear them.
 
-Run `--help` for all options: `--all`, `--music-vol`, `--keep-voices`, `--no-obs`, `--since`, `--layout`, `--overlay`, `--separator`, `--base`.
+Run `--help` for all options: `--all`, `--music-vol`, `--audio`, `--keep-voices`, `--since`, `--layout`, `--overlay`, `--base`.
 
-## Fine-tuned voice separator (optional)
-
-Demucs (`htdemucs_ft`) removes voices well, but it also removes some hunter screams. This matters only for fights without a usable OBS game track (old or NVIDIA-only clips). The tools in `tools/` fine-tune Demucs' vocals model on your own OBS replays: track 1 counts as game (screams included), and tracks 2 and 3 count as voice.
-
-```powershell
-.\venv\Scripts\python.exe tools\sep_dataset.py          # extract tracks from raw\obs into training\dataset (re-run adds new replays)
-.\venv\Scripts\python.exe tools\sep_train.py --smoke    # 2 CPU steps: checks the pipeline
-.\scripts\setup.ps1 -Gpu                                # CUDA PyTorch, needed for real training
-.\venv\Scripts\python.exe tools\sep_train.py            # fine-tune (training\runs\<stamp>)
-.\venv\Scripts\python.exe tools\sep_eval.py --run <stamp> --wavs 4 --install
-```
-
-- **Splits are made per fight**, so overlapping replays never end up in both train and test. Splits never change when new replays are added, so the test set stays fixed.
-- **Extra clean speech** (e.g. a public speech dataset) can go in `training\extra_voice\` in the app folder.
-- **`sep_eval.py` compares the run with the base model** on the held-out test split:
-  - game SI-SDR: how well voices are removed;
-  - leak dB and its 90th percentile: how much game audio, such as screams, is wrongly removed.
-- **`--install` copies the run in only if it is at least as good on both.** It goes to `models\` in the app folder as `huntvoice`; switch to it with config `shorts.separator = huntvoice` or `--separator huntvoice`. If the model is missing, rendering falls back to `htdemucs_ft`.

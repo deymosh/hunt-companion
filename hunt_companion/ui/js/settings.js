@@ -66,8 +66,8 @@ function renderSettings() {
   const when = [
     ["manual", "Manual", "Fights wait in Clips until you press Render. Nothing renders on its own."],
     ["after_hunt", "After Hunt closes", "Nothing renders while the game runs. Lightest on your PC."],
-    ["between_matches", "Between matches", "Right after a match ends, fights with OBS tracks render (quick, GPU encoder). Fights that need voice removal wait until Hunt closes."],
-    ["while_playing", "As soon as a fight ends", "Renders mid-match too, voice removal included. Can cost frames."]
+    ["between_matches", "Between matches", "Right after a match ends, in the menu. Quick on the GPU encoder."],
+    ["while_playing", "As soon as a fight ends", "Renders mid-match too. Can cost frames."]
   ].map(function (o) {
     return (
       '<label class="choice"><input type="radio" name="render_when" data-setting="watcher.render_when" value="' + o[0] + '"' +
@@ -76,7 +76,7 @@ function renderSettings() {
   }).join("");
   const audioSel =
     '<div class="select-wrap" style="width:240px"><select data-setting="shorts.audio">' +
-    [["auto", "OBS game track, else remove voices"], ["demucs", "Always remove voices (Demucs)"], ["keep", "Keep the original mix"]]
+    [["auto", "OBS game track, else original mix"], ["music", "Music only"], ["keep", "Original mix, with voices"]]
       .map(function (o) {
         return '<option value="' + o[0] + '"' + (c.shorts.audio === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
       }).join("") +
@@ -135,13 +135,13 @@ function renderSettings() {
       '" aria-label="Music volume"><span class="field-value" id="setMusicVol">' + Math.round(c.shorts.music_vol * 100) + "%</span></div>") +
     settingRow("Before the first kill", "How much of the approach the Short keeps.", numInput("shorts.pre_roll", c.shorts.pre_roll, "0.5", "s")) +
     settingRow("After the last event", "Keeps the reaction after the kill.", numInput("shorts.post_roll", c.shorts.post_roll, "0.5", "s")) +
-    settingRow("Audio", "OBS tracks keep hunter screams; voice removal also cuts some of them.", audioSel) +
+    settingRow("Audio", "The OBS game track has no voices. A fight without one keeps NVIDIA's mix, voices included, unless you pick Music only.", audioSel) +
     settingRow("Kill banner", "A brass KILL or DOUBLE KILL fades in near the kill.", overlaySel) +
     "</section>" +
     '<section class="panel settings-panel"><div class="panel-head"><h2>Watcher</h2><p>Capture, and when Shorts render</p></div>' +
     settingRow("When to render", "", '<div class="choice-list">' + when + "</div>", true) +
     settingRow("Wait after the last clip", "A fight counts as over after this long without a new highlight.", numInput("watcher.settle", c.watcher.settle, "5", "s")) +
-    settingRow("Record separate tracks with OBS", "Game, Discord and mic on their own tracks, so Shorts don't need voice removal.", switchHtml("watcher.use_obs", c.watcher.use_obs)) +
+    settingRow("Record separate tracks with OBS", "Game, Discord and mic on their own tracks, so Shorts keep the game sound without voices.", switchHtml("watcher.use_obs", c.watcher.use_obs)) +
     settingRow("Keep the replay buffer on after Hunt closes", "", switchHtml("watcher.keep_buffer", c.watcher.keep_buffer)) +
     settingRow("Keep OBS video", "Off: each OBS replay keeps only its audio tracks (about 3 MB instead of 150 MB). Shorts only use the audio.", switchHtml("watcher.keep_obs_video", c.watcher.keep_obs_video)) +
     settingRow("Remove NVIDIA's copy", "Once a clip is safely copied to Hunt Clips\\raw, NVIDIA's own file is deleted so it isn't stored twice. NVIDIA's gallery then no longer lists it.", switchHtml("watcher.remove_nvidia_original", c.watcher.remove_nvidia_original)) +
@@ -183,7 +183,6 @@ const STORAGE_PARTS = [
   ["shorts", "Shorts", "shorts\\", "#b08d57", null],
   ["music", "Music", "music\\", "#7e9466", null],
   ["work", "Render work files", "merged videos and audio per fight; rebuilt on the next render", "#73808c", "work"],
-  ["demucs", "Voice removal cache", "work\\_demucs\\; reused when a fight is rendered again", "#5b6670", "demucs"],
   ["app_cache", "Thumbnails and previews", "work\\_app\\; rebuilt when needed", "#4a4237", "app_cache"]
 ];
 
@@ -262,7 +261,7 @@ async function saveSettings() {
 }
 
 async function cleanCache(what) {
-  const names = { work: "render work files", demucs: "the voice removal cache", app_cache: "thumbnails and previews" };
+  const names = { work: "render work files", app_cache: "thumbnails and previews" };
   try {
     const res = await requestJson("/api/clean", {
       method: "POST",
