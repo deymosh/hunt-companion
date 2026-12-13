@@ -409,7 +409,7 @@ function handleKeydown(event) {
     } else if (isDrawerOpen()) {
       event.preventDefault();
       setDrawer(false);
-    } else if (!isTypingTarget(event.target) && handleMapKey(event)) {
+    } else if ((!isTypingTarget(event.target) || event.target.closest(".map-rail")) && handleMapKey(event)) {
       event.preventDefault();
     } else if (event.target === els.search && els.search.value) {
       event.preventDefault();
