@@ -6,7 +6,8 @@
 #   .\scripts\setup.ps1 -NoStartup   don't start the watcher at logon
 #   .\scripts\setup.ps1 -NoMusic     skip the copyright-safe starter music pack (~42 MB, tools\music_pack.py)
 #   .\scripts\setup.ps1 -NoItems     skip the item/price list from huntshowdown.wiki.gg (tools\hunt_items.py)
-param([switch]$Gpu, [switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems)
+#   .\scripts\setup.ps1 -NoMaps      skip the blank map images from huntshowdown.wiki.gg (~25 MB, tools\map_images.py)
+param([switch]$Gpu, [switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems, [switch]$NoMaps)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot   # the checkout (this script lives in scripts\)
 Set-Location -LiteralPath $root            # python -m hunt_companion needs the checkout as working folder
@@ -47,6 +48,10 @@ if (-not $NoMusic) {
 if (-not $NoItems) {
     & $vp "$root\tools\hunt_items.py"
     if ($LASTEXITCODE -ne 0) { Write-Warning "item list not updated; re-run tools\hunt_items.py later" }
+}
+if (-not $NoMaps) {
+    & $vp "$root\tools\map_images.py"
+    if ($LASTEXITCODE -ne 0) { Write-Warning "map images incomplete; re-run tools\map_images.py later" }
 }
 
 $sh = New-Object -ComObject WScript.Shell
