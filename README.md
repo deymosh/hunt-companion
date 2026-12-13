@@ -8,12 +8,18 @@ game deletes its logs, tracks what your loadouts cost, and keeps each fight with
 the game, Discord and your mic on separate tracks. When a fight deserves it, one
 click turns it into a vertical Short, without your friends' voices when OBS recorded it.
 
+Download the source zip of the [latest release](https://github.com/deymosh/hunt-companion/releases/latest),
+extract it where it can stay (for example `C:\Users\you\HuntCompanion`), and run setup in
+PowerShell from that folder:
+
 ```powershell
 .\scripts\setup.ps1
 ```
 
 Then open **Hunt Companion** from the desktop or press **Ctrl+Alt+H**. Setup
 installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run again.
+When a new release is out, the app shows it in the top bar, and **Settings > App >
+Update** installs it. [CHANGELOG.md](CHANGELOG.md) lists what each release changed.
 
 ## What it answers
 

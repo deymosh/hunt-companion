@@ -17,7 +17,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 
 - `maps.py` (map layer: maps, categories, shared points in `data/map_points.json`, the
   player's points), `config.py` (settings, `config.json`), `gamelog.py` (Game.log parser + archive), `ffmpeg.py`
-  (tool lookup, `NOWIN`, `run`), `paths.py` (checkout paths, `command()` for child processes).
+  (tool lookup, `NOWIN`, `run`), `paths.py` (checkout paths, `command()` for child processes),
+  `updates.py` (latest GitHub release, changelog sections; `__version__` is in `__init__.py`).
 - `shorts/`: the render pipeline in order: `clips` (names, recordings, marks, grouping) ->
   `align` (audio offsets, OBS track 1) -> `merge` (one video per fight) -> `cuts` (death
   screens, black tail, kept segments) -> `voices` (audio source: OBS track, else the original mix, or music only) -> `music` (tempo, beat, pick) ->
@@ -34,7 +35,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   wiki, Crytek's art: user's PC only), `music_pack.py` (starter music),
   `ui_screenshot.py` / `screen_shot.py`
   (screenshots), `make_icon.py`.
-- `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `start_watcher.bat`,
+- `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `update.ps1` (installs a
+  release: refuses a git checkout on a branch or with changes), `start_watcher.bat`,
   `stop_watcher.bat`. `tests/`: pytest, pure logic only. CI: `.github/workflows/ci.yml`.
 - User data never lives in the repo. `appdirs.py` resolves two roots, and no other file builds
   them: media `Videos\Hunt Clips` (`raw`, `shorts`, `music`, `obs_buffer`; Videos from the
@@ -149,6 +151,9 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   One logical change per commit; stage specific files. A multi-part request is done one
   task at a time: implement, verify, commit, then the next.
 - **No push, PR, tag or other remote operation without an explicit go-ahead.**
+- A release: bump `__version__`, move `CHANGELOG.md`'s Unreleased items under `## [X.Y.Z] - date`,
+  merge, then push the `vX.Y.Z` tag; `.github/workflows/release.yml` publishes it. Every tag
+  needs the user's explicit yes. User-facing changes add a line under Unreleased.
 - Every agent commit ends with one `Co-Authored-By:` trailer per model that wrote part of
   the change, whatever the tool or provider. Name the model, never just the tool ("Claude
   Code"). Add an email only when the vendor documents one for this purpose

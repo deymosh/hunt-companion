@@ -8,10 +8,10 @@ The work, in order. Each item names what it needs and the rule it must keep.
    by hand from the in-game map ("Copy my marks as shared points" in the Map tab). Fan-site
    data (hunt.kamille.ovh, huntshowdownravenhq.com) goes in only with its owner's written
    permission and credit; until then those sites are linked to, never copied.
-2. **Versions and releases.** A `__version__`, a `CHANGELOG.md` and `vX.Y.Z` tags with a GitHub
-   Release (0.x until install and update are smooth; each release needs the user's go-ahead).
-   The app checks the latest release and offers an update script (download, `setup.ps1`,
-   restart). An installer (Inno Setup with an embedded Python) comes after that.
+2. **The first release and an installer.** Versions, the changelog, the release workflow
+   and the in-app update are in place (`docs/internals.md`). Cut v0.1.0 once the user
+   agrees, try the update path against v0.1.1, then build an installer (Inno Setup with an
+   embedded Python).
 
 ## Later
 

@@ -32,6 +32,24 @@ The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder sho
 
 The Videos folder is wherever Windows has it (another drive or OneDrive included). `--base DIR` on `app`, `watcher` and `render` puts both parts in one folder instead (test instances); the app passes it on to the renders and the watcher it starts. Versions before this layout kept everything in `Hunt Clips`: to keep your settings and archive, stop the watcher and the app and move `config.json`, `data`, `work`, `models`, `training` and the `*.log` files to the new folder (logs into `logs\`).
 
+## Updates
+
+Once a day the app asks GitHub for the latest release of Hunt Companion (only the public
+release list is read; nothing about you is sent). Settings > App > Check for updates turns
+it off, and **Check now** asks right away. When a newer release is out, a brass button
+shows in the top bar, and **Settings > App > Update** installs it:
+
+1. A PowerShell window opens with `scripts\update.ps1`. It closes the app and the watcher.
+2. A folder from the release zip gets the new release's files copied over it (`venv` is
+   kept). A git checkout that sits on a release tag moves to the new tag. A git checkout on
+   a branch, or with local changes, is left alone: update it with git yourself.
+3. `scripts\setup.ps1` runs (it is safe to run again and installs any new requirement),
+   then the app starts again.
+
+Your clips, Shorts and settings live outside the program folder, so an update never touches them.
+`python -m hunt_companion --version` prints the version, and [CHANGELOG.md](../CHANGELOG.md)
+lists what each release changed.
+
 ## Match data (Game.log)
 
 Hunt has no API, and since 2024 it no longer writes match stats to `attributes.xml`. `hunt_companion/gamelog.py` reads `Game.log` and `LogBackups\*.log` from the Hunt install folder. It's read-only and safe with anti-cheat. From these logs it gets match start and end, the map, and death screens. Line times in the log are UTC, and the header holds the local start time and the UTC offset. **Kills are not logged**, so NVIDIA Highlights stays the kill trigger, and the summary screen gives each match's kill count (see below). Death screens also include downs where you were revived. Run `python -m hunt_companion matches` to list your matches.
