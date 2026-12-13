@@ -2,7 +2,7 @@
 """Download the blank Hunt: Showdown map images from huntshowdown.wiki.gg.
 
 Images are never committed: this script fetches them into
-%USERPROFILE%\\Videos\\Hunt Clips\\data\\maps and writes a .source.json
+%LOCALAPPDATA%\\HuntCompanion\\data\\maps and writes a .source.json
 record (page, URL, wiki revision sha1, size) next to each one. The wiki's file
 pages state the maps are Crytek's art, so they stay on this PC.
 
@@ -29,9 +29,12 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the checkout, for hunt_companion
+from hunt_companion import appdirs  # noqa: E402
+
 USER_AGENT = "HuntCompanion-map-images/1.0"
 API_URL = "https://huntshowdown.wiki.gg/api.php"
-MAPS_DIR = Path.home() / "Videos" / "Hunt Clips" / "data" / "maps"
+MAPS_DIR = appdirs.APP_ROOT / "data" / "maps"
 TIMEOUT = 60  # seconds per request
 RETRIES = 2  # extra attempts after the first one
 MIN_BYTES = 1 << 20  # a real 2048 px map is 5-7 MB
@@ -226,7 +229,8 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--list", action="store_true", help="print the manifest only")
     parser.add_argument("--force", action="store_true", help="re-download every map")
-    parser.add_argument("--dest", type=Path, help="maps folder (default: Hunt Clips\\data\\maps)")
+    parser.add_argument("--dest", type=Path,
+                        help="maps folder (default: %%LOCALAPPDATA%%\\HuntCompanion\\data\\maps)")
     args = parser.parse_args(argv)
     if args.dest:
         global MAPS_DIR

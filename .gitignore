@@ -12,7 +12,7 @@ __pycache__/
 .vscode/
 .idea/
 
-# Never commit user data. It lives in %USERPROFILE%\Videos\Hunt Clips, but guard against copies:
+# Never commit user data. It lives in %USERPROFILE%\Videos\Hunt Clips and %LOCALAPPDATA%\HuntCompanion, but guard against copies:
 # clips, recordings, renders, music, logs, models, datasets.
 *.mp4
 *.mkv

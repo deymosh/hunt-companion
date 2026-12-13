@@ -8,7 +8,7 @@ toast says when a new Short is ready.
   venv\\Scripts\\pythonw.exe -m hunt_companion app            # normal (desktop shortcut, Ctrl+Alt+H)
   venv\\Scripts\\pythonw.exe -m hunt_companion app --tray     # start hidden in the tray (logon)
   venv\\Scripts\\python.exe  -m hunt_companion app --browser  # open in the default browser instead
-Errors go to Hunt Clips\\app.log.
+Errors go to %LOCALAPPDATA%\\HuntCompanion\\logs\\app.log (appdirs).
 """
 from __future__ import annotations
 
@@ -28,8 +28,7 @@ import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from hunt_companion import config
-from hunt_companion import shorts as hs
+from hunt_companion import appdirs, config
 
 from hunt_companion.paths import ICON, UI
 from hunt_companion.app.winshell import center_window, register_aumid, set_window_chrome
@@ -204,15 +203,18 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", type=Path, default=hs.DEFAULT_BASE)
+    ap.add_argument("--base", type=Path, help="one folder holding everything (test instances); default: "
+                                              "Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion")
     ap.add_argument("--browser", action="store_true", help="open in the default browser instead of a window")
     ap.add_argument("--tray", action="store_true", help="start hidden in the tray (used at logon)")
     ap.add_argument("--port", type=int, default=0, help="0 = any free port")
     ap.add_argument("--no-window", action="store_true", help=argparse.SUPPRESS)  # server only (testing)
     a = ap.parse_args()
-    setup_logging(a.base)
+    dirs = appdirs.resolve(a.base)
+    setup_logging(dirs.logs)
 
-    port_file = a.base / "work" / "_app" / "app.port"
+    port_file = dirs.app_cache / "app.port"
+    port_file.parent.mkdir(parents=True, exist_ok=True)
     ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\hunt-companion-app")
     if ctypes.windll.kernel32.GetLastError() == 183 and port_file.exists():  # already open: bring it up
         try:
@@ -224,7 +226,7 @@ def main():
             pass  # stale port file: start normally
 
     register_aumid()  # before any window exists, so the taskbar groups us as Hunt Companion
-    app = App(a.base)
+    app = App(dirs)
     Handler.app = app
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     srv.daemon_threads = True

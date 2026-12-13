@@ -76,5 +76,5 @@ if (-not $NoStartup) {
     $s.Save()
     Write-Host "watcher will start at logon ($lnk)"
     & "$root\scripts\start_watcher.bat"
-    Write-Host "watcher started; log: $env:USERPROFILE\Videos\Hunt Clips\watcher.log"
+    Write-Host "watcher started; log: $env:LOCALAPPDATA\HuntCompanion\logs\watcher.log"
 }

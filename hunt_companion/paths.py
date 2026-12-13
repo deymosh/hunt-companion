@@ -1,6 +1,6 @@
 """Where Hunt Companion's own files live (the checkout), and how to start one of its commands.
 
-User data never lives here: it goes to %USERPROFILE%\\Videos\\Hunt Clips (see config.DEFAULT_BASE).
+User data never lives here: it goes to Videos\\Hunt Clips and %LOCALAPPDATA%\\HuntCompanion (see appdirs).
 """
 from __future__ import annotations
 

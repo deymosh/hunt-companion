@@ -5,10 +5,10 @@ were cemetery, civilwar, colorado, creek and shooting (the shooting range), with
 names and no coordinates. So every point comes from a person, never from the game.
 
 - The map images are Crytek's art: tools/map_images.py downloads them from the wiki into
-  Hunt Clips\\data\\maps on the player's PC. The repo holds no images.
+  %LOCALAPPDATA%\\HuntCompanion\\data\\maps on the player's PC. The repo holds no images.
 - Shared points (`hunt_companion/data/map_points.json`) ship with the app. They are our own
   work under CC0, placed by hand from the in-game map; never copied from fan sites.
-- The player's own points live in Hunt Clips\\data\\map_points.json, written atomically.
+- The player's own points live in data\\map_points.json in the app root (appdirs), written atomically.
 
 Positions are fractions of the square map (0..1 from the top-left corner), so they line up on
 any copy of the map image whatever its pixel size.
@@ -159,7 +159,7 @@ def map_image(maps_dir: Path, mid: str) -> Path | None:
 
 
 class MapPoints:
-    """The player's own points in Hunt Clips\\data\\map_points.json."""
+    """The player's own points in data\\map_points.json in the app root (appdirs)."""
 
     def __init__(self, path: Path):
         self.path, self.lock = path, threading.Lock()

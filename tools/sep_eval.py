@@ -9,10 +9,10 @@ game = sum of the other stems) on the same deterministic synthetic mixtures:
 
     venv\\Scripts\\python.exe tools\\sep_eval.py                       # base model only (baseline numbers)
     venv\\Scripts\\python.exe tools\\sep_eval.py --run 20261210_120000 # base vs that run's best.th
-    ... --install       copy the run to <base>/models as "huntvoice" if it beats the base (see GATE)
+    ... --install       copy the run to models\\ in the app root (appdirs) as "huntvoice" if it beats the base (see GATE)
     ... --wavs 4        also write 4 example mixes + outputs per model to listen to
 
-Results: <base>/training/eval/<stamp>.json
+Results: training\\eval\\<stamp>.json in the app root (appdirs)
 """
 from __future__ import annotations
 
@@ -26,7 +26,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sep_common import SR, Pool, hs, leak_db, load_separator, models_dir, separate, si_sdr
+from sep_common import SR, Pool, leak_db, load_separator, models_dir, separate, si_sdr  # adds the repo root to sys.path
+from hunt_companion import appdirs
 
 # The fine-tuned model is installed only if it removes voices at least as well as the base
 # and does not remove more game audio (screams) than the base.
@@ -61,9 +62,9 @@ def evaluate(name: str, model, fixed, device: str, wav_dir: Path | None, n_wavs:
             "n_voiced": len(game_sdr), "n_game_only": len(leak)}
 
 
-def install(base: Path, best: Path, run_name: str) -> Path:
+def install(dirs: appdirs.Dirs, best: Path, run_name: str) -> Path:
     """Put the checkpoint in a Demucs local repo as bag 'huntvoice' (demucs --repo <dir> -n huntvoice)."""
-    d = models_dir(base)
+    d = models_dir(dirs)
     d.mkdir(parents=True, exist_ok=True)
     old = d / "old"
     for p in d.glob("*.th"):  # one model per signature in a repo: keep earlier ones aside
@@ -77,7 +78,8 @@ def install(base: Path, best: Path, run_name: str) -> Path:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", type=Path, default=hs.DEFAULT_BASE)
+    ap.add_argument("--base", type=Path, default=None,
+                    help="one folder holding everything (default: Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion)")
     ap.add_argument("--run", help="training run folder name (or path) whose best.th is compared")
     ap.add_argument("--model", action="append", help="extra model: .th path or 'huntvoice' (installed one)")
     ap.add_argument("--split", default="test")
@@ -88,17 +90,18 @@ def main():
     ap.add_argument("--install", action="store_true", help="install --run as 'huntvoice' if it passes the gate")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
+    dirs = appdirs.resolve(args.base)
 
     import torch
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    pool = Pool(args.base, args.split)
+    pool = Pool(dirs, args.split)
     print(f"test data: {pool}  device: {device}")
     if pool.game_minutes < 2 or not pool.voice:
         print("! the test split is very small - numbers will be noisy until more replays are recorded")
     fixed = pool.fixed_set(args.count, args.seconds, args.seed)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_dir = args.base / "training" / "eval"
+    out_dir = dirs.training / "eval"
     wav_dir = out_dir / f"{stamp}_wavs" if args.wavs else None
     if wav_dir:
         wav_dir.mkdir(parents=True, exist_ok=True)
@@ -106,7 +109,7 @@ def main():
     candidates = [("base", "htdemucs_ft")]
     best = None
     if args.run:
-        run = Path(args.run) if Path(args.run).is_absolute() else args.base / "training" / "runs" / args.run
+        run = Path(args.run) if Path(args.run).is_absolute() else dirs.training / "runs" / args.run
         best = run / "best.th"
         if not best.exists():
             raise SystemExit(f"no best.th in {run}")
@@ -116,7 +119,7 @@ def main():
 
     results = {}
     for name, spec in candidates:
-        model = load_separator(spec, args.base, device)
+        model = load_separator(spec, dirs, device)
         results[name] = {"model": spec, **evaluate(name, model, fixed, device, wav_dir, args.wavs)}
         del model
 
@@ -134,7 +137,7 @@ def main():
               f"scream retention {'ok' if ok_leak else 'WORSE'})")
         if args.install:
             if verdict == "better":
-                print(f"installed -> {install(args.base, best, run.name)}  "
+                print(f"installed -> {install(dirs, best, run.name)}  "
                       "(enable it with config separator = huntvoice)")
             else:
                 print("not installed: it does not pass the gate")

@@ -1,4 +1,5 @@
-"""Hunt Companion settings: Hunt Clips\\config.json, shared by the app, the renderer and the watcher.
+"""Hunt Companion settings: %LOCALAPPDATA%\\HuntCompanion\\config.json (appdirs), shared by the app,
+the renderer and the watcher.
 
 Command-line flags still win over the file; the file only changes the defaults. Unknown keys are
 kept (forward compatible); missing ones fall back to DEFAULTS.
@@ -9,8 +10,6 @@ import copy
 import json
 import os
 from pathlib import Path
-
-DEFAULT_BASE = Path.home() / "Videos" / "Hunt Clips"
 
 DEFAULTS: dict = {
     "shorts": {
@@ -86,7 +85,9 @@ RANGES = {("shorts", "music_vol"): (0.0, 1.0), ("shorts", "pre_roll"): (3.0, 60.
 
 
 def path(base: Path | None = None) -> Path:
-    return (base or DEFAULT_BASE) / "config.json"
+    """config.json in the app root (appdirs), or in an explicit --base."""
+    from hunt_companion import appdirs
+    return appdirs.resolve(base).config
 
 
 def _merge(dst: dict, src: dict) -> dict:

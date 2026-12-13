@@ -27,8 +27,11 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the checkout, for hunt_companion
+from hunt_companion import appdirs  # noqa: E402
+
 USER_AGENT = "HuntCompanion-music-pack/1.0"
-MUSIC_DIR = Path(os.path.expanduser("~")) / "Videos" / "Hunt Clips" / "music"
+MUSIC_DIR = appdirs.MEDIA_ROOT / "music"
 TIMEOUT = 60  # seconds per request
 RETRIES = 2  # extra attempts after the first one
 CHUNK = 1 << 16
@@ -434,7 +437,7 @@ def main(argv=None) -> int:
     group.add_argument(
         "--remove", action="store_true", help="delete only files this script created"
     )
-    parser.add_argument("--dest", type=Path, help="music folder (default: Hunt Clips\\music)")
+    parser.add_argument("--dest", type=Path, help="music folder (default: Videos\\Hunt Clips\\music)")
     args = parser.parse_args(argv)
     if args.dest:
         global MUSIC_DIR

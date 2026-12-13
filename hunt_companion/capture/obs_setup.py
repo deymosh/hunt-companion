@@ -26,9 +26,10 @@ import sys
 import time
 from pathlib import Path
 
+from hunt_companion import appdirs
 from hunt_companion.capture import obs as oc
 
-BUFFER_DIR = Path.home() / "Videos" / "Hunt Clips" / "obs_buffer"
+BUFFER_DIR = appdirs.MEDIA_ROOT / "obs_buffer"  # video: stays with the clips, not in the app root
 
 
 def encode_window(title: str, cls: str, exe: str) -> str:

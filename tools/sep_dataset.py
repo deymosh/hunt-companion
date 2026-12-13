@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Build the voice-vs-game separator dataset from OBS replays.
+r"""Build the voice-vs-game separator dataset from OBS replays.
 
 Each OBS replay (.mkv) has three audio streams: a:0 Hunt game audio, a:1
 Discord voices, a:2 mic. This tool extracts them as WAVs into a stable
 train/valid/test layout, groups replays into clusters (one split per cluster,
 so overlapping replays cannot leak) and writes an index with loudness stats:
 
-    <base>/training/dataset/<split>/<id>/{game,discord,mic}.wav  44.1 kHz stereo
-    <base>/training/dataset/extra/<split>/<hash>.wav             extra speech
-    <base>/training/dataset/index.json
+    training\dataset\<split>\<id>\{game,discord,mic}.wav  44.1 kHz stereo
+    training\dataset\extra\<split>\<hash>.wav             extra speech
+    training\dataset\index.json
+
+in the app root (appdirs).
 
 Re-running only adds new replays; existing items and extra files keep their
 split, so the test set stays frozen. --rebuild starts over from scratch.
@@ -20,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from hunt_companion import shorts as hs  # noqa: E402
+from hunt_companion import appdirs, shorts as hs  # noqa: E402
 
 SR = 44100
 TRACKS = ("game", "discord", "mic")
@@ -135,8 +137,8 @@ def prepare_item(r, split, out, old_it):
     return {"dur": dur, "rms": rms, "active": act}
 
 
-def build(args):
-    base, out = args.base, args.base / "training" / "dataset"
+def build(dirs, args):
+    out = dirs.training / "dataset"
     idx_path = out / "index.json"
     if args.rebuild and not args.dry_run and out.exists():
         shutil.rmtree(out)
@@ -148,7 +150,7 @@ def build(args):
     old_extra = {e["source"]: e for e in old.get("extra_voice", [])}
 
     replays, seen = [], set()
-    for r in parse_replays(base / "raw" / "obs"):
+    for r in parse_replays(dirs.raw / "obs"):
         if r["id"] in seen:  # two files would share one output folder
             print(f"skip (duplicate id {r['id']}): {r['name']}")
         else:
@@ -211,7 +213,7 @@ def build(args):
     current = {it["id"] for it in items}
     items += [it for it in old_items.values() if it["id"] not in current]
     items.sort(key=lambda it: (it["time"], it["id"]))
-    extra = process_extra(base, out, old_extra, args.dry_run)
+    extra = process_extra(dirs, out, old_extra, args.dry_run)
     skipped.sort(key=lambda s: s["replay"])
     if args.dry_run:
         print(f"\n[dry] {len(items)} indexed item(s), {len(skipped)} skip(s); nothing written")
@@ -226,14 +228,14 @@ def build(args):
     return 0
 
 
-def process_extra(base, out, old_extra, dry):
-    src_dir = base / "training" / "extra_voice"
+def process_extra(dirs, out, old_extra, dry):
+    src_dir = dirs.training / "extra_voice"
     if not src_dir.is_dir():
         return []
     entries = []
     for p in sorted(q for q in src_dir.rglob("*")
                     if q.is_file() and q.suffix.lower() in EXTRA_EXT):
-        rel = p.relative_to(base).as_posix()
+        rel = p.relative_to(dirs.app).as_posix()
         prev = old_extra.get(rel)
         if prev and (out / prev["file"]).exists():
             entries.append(prev)
@@ -280,12 +282,13 @@ def summary(items, extra):
 
 def main():
     ap = argparse.ArgumentParser(description="Build the voice-vs-game separation dataset.")
-    ap.add_argument("--base", type=Path, default=hs.DEFAULT_BASE,
-                    help="Hunt Clips folder (default: %(default)s)")
+    ap.add_argument("--base", type=Path, default=None,
+                    help="one folder holding everything (default: Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
     ap.add_argument("--rebuild", action="store_true",
                     help="delete the dataset folder and recompute everything")
-    return build(ap.parse_args())
+    args = ap.parse_args()
+    return build(appdirs.resolve(args.base), args)
 
 
 if __name__ == "__main__":

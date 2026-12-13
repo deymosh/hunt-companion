@@ -4,7 +4,7 @@
 Source: https://huntshowdown.wiki.gg  (MediaWiki API only, no HTML scraping)
 Licence: CC BY-SA 4.0 (verified at runtime via api.php siteinfo rightsinfo)
 
-Output (default ``%USERPROFILE%\\Videos\\Hunt Clips\\data\\items.json``)::
+Output (default ``%LOCALAPPDATA%\\HuntCompanion\\data\\items.json``)::
 
     {
       "source": "huntshowdown.wiki.gg",
@@ -87,13 +87,16 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the checkout, for hunt_companion
+from hunt_companion import appdirs  # noqa: E402
+
 WIKI_API = "https://huntshowdown.wiki.gg/api.php"
 WIKI_BASE = "https://huntshowdown.wiki.gg/wiki/"
 USER_AGENT = "HuntCompanion-items/1.0 (personal, non-commercial; local snapshot)"
 MIN_INTERVAL = 1.0  # seconds between network requests
 BATCH = 50          # MediaWiki limit for page content queries
 
-DEFAULT_DATA_DIR = Path.home() / "Videos" / "Hunt Clips" / "data"
+DEFAULT_DATA_DIR = appdirs.APP_ROOT / "data"
 DEFAULT_OUT = DEFAULT_DATA_DIR / "items.json"
 CACHE_DIR = DEFAULT_DATA_DIR / "_wiki_cache"
 
