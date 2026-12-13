@@ -28,9 +28,9 @@ def test_clean_point_rejects_bad_input():
 def test_shared_points_have_no_fights_matches_or_dates():
     assert maps.clean_point({"cat": "fight", "x": 0.5, "y": 0.5}, shared=True) is None
     mine = [{"id": "aaaaaa", "cat": "fight", "x": 0.5, "y": 0.5, "match": "2026-12-09_002717"},
-            {"id": "bbbbbb", "cat": "tool", "x": 0.2, "y": 0.3, "label": "Tool box",
+            {"id": "bbbbbb", "cat": "workbench", "x": 0.2, "y": 0.3, "label": "By the barn",
              "match": "2026-12-09_002717", "created": "2026-12-09T00:30:00"}]
-    assert maps.shared_export(mine) == [{"id": "bbbbbb", "cat": "tool", "x": 0.2, "y": 0.3, "label": "Tool box"}]
+    assert maps.shared_export(mine) == [{"id": "bbbbbb", "cat": "workbench", "x": 0.2, "y": 0.3, "label": "By the barn"}]
 
 
 def test_clean_file_keeps_known_maps_and_drops_duplicates():
@@ -76,3 +76,11 @@ def test_map_image_prefers_png_and_ignores_unknown_maps(tmp_path):
     assert maps.map_image(tmp_path, "creek").name == "creek.png"
     (tmp_path / "moon.png").write_bytes(b"x")
     assert maps.map_image(tmp_path, "moon") is None
+
+
+def test_every_category_has_a_known_group_and_a_unique_key():
+    groups = {g["key"] for g in maps.GROUPS}
+    keys = [c["key"] for c in maps.CATEGORIES]
+    assert len(keys) == len(set(keys))
+    assert all(c["group"] in groups for c in maps.CATEGORIES)
+    assert maps.SHARED_CATS == set(keys) - {"fight"}

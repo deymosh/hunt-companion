@@ -18,29 +18,71 @@ const mapState = {
 const MAP_ZOOM_MAX = 6;
 const MAP_IDS_KNOWN = ["cemetery", "civilwar", "creek", "colorado"]; // level ids with a map in the Map tab
 
-/* one glyph per category: shape carries the meaning, colour repeats it */
-const MAP_GLYPHS = {
-  spawn: '<path d="M8 2.2L13.8 8 8 13.8 2.2 8z"/>',
-  clue: '<circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="1.6" class="fill"/>',
-  tool: '<rect x="3.2" y="3.2" width="9.6" height="9.6"/><path d="M3.2 8h9.6"/>',
-  supply: '<path d="M8 2.6l5.8 10.2H2.2z"/>',
-  fight: '<path d="M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2"/>',
-  note: '<path d="M3 3h10v7.4H8.6L6 13v-2.6H3z"/>'
+/* Icons: the group sets the badge (shape and colour), the category draws a pictogram inside it,
+   so a mark reads by shape before colour. All in a 20x20 box, strokes only. */
+const MAP_BADGES = {
+  routes: '<circle class="badge" cx="10" cy="10" r="8.6"/>',
+  threats: '<path class="badge" d="M6.4 1.4h7.2l5 5v7.2l-5 5H6.4l-5-5V6.4z"/>',
+  places: '<rect class="badge" x="1.6" y="1.6" width="16.8" height="16.8" rx="1"/>',
+  supply: '<path class="badge" d="M1.6 4.6h16.8v13.8H1.6z M1.6 4.6l2.4-3h12l2.4 3"/>',
+  yours: ""
+};
+const MAP_PICTOS = {
+  spawn: '<circle cx="10" cy="6.9" r="1.9"/><path d="M6.3 14.6c0-2.6 1.6-4.3 3.7-4.3s3.7 1.7 3.7 4.3"/>',
+  wagon: '<circle cx="10" cy="10" r="4.6"/><path d="M10 5.4v9.2M5.4 10h9.2"/>',
+  boat: '<path d="M4.8 11.4h10.4l-2.1 3.4H6.9z M10 4.8v6.6 M10 5.4l3.6 4.4H10"/>',
+  rotjaw: '<path d="M4.8 7.4h10.4 M6.4 7.4l1.3 2.5 1.3-2.5 M11 7.4l1.3 2.5 1.3-2.5 M4.8 12.8h10.4 M8.7 12.8l1.3-2.5 1.3 2.5"/>',
+  hellborn: '<path d="M10 4.4c2.8 2.6 3.9 4.6 3.9 6.6a3.9 3.9 0 0 1-7.8 0c0-1.5.8-2.6 1.7-3.4.2 1.3.9 2 1.6 2.3.3-2-.1-3.7.6-5.5z"/>',
+  cocoon: '<ellipse cx="10" cy="10" rx="3.3" ry="5"/><path d="M6.9 8.2h6.2M6.9 11.8h6.2"/>',
+  compound: '<path d="M5.6 6h8.8 M10 6v8.6 M8.2 14.6h3.6"/>',
+  hunting_tower: '<path d="M7.2 15.2L8.6 6h2.8l1.4 9.2 M6.2 6h7.6 M7.8 11h4.4 M8.2 8.6h3.6"/>',
+  watch_tower: '<path d="M5.8 7.4L10 4.6l4.2 2.8 M7 7.4v7.8 M13 7.4v7.8 M7 10.8h6 M7 10.8l6 4.4 M13 10.8l-6 4.4"/>',
+  workbench: '<path d="M4.4 9.6h11.2 M6 9.6v5.4 M14 9.6v5.4 M8 9.6V6.2h4v3.4 M7 6.2h6"/>',
+  armory: '<path d="M8.4 15.2V8.6c0-2.2 1.6-3.8 1.6-3.8s1.6 1.6 1.6 3.8v6.6z M8.4 12.4h3.2"/>',
+  register: '<path d="M12.6 6.9c-.6-.8-1.5-1.2-2.6-1.2-1.4 0-2.5.8-2.5 1.9 0 2.6 5.1 1.4 5.1 4.1 0 1.1-1.1 2-2.6 2-1.1 0-2.1-.5-2.7-1.3 M10 4.4v11.2"/>',
+  kennel: '<ellipse cx="10" cy="12.6" rx="2.7" ry="2.2" class="fill"/><circle cx="6.4" cy="9.2" r="1.15" class="fill"/>' +
+    '<circle cx="8.6" cy="6.8" r="1.15" class="fill"/><circle cx="11.4" cy="6.8" r="1.15" class="fill"/><circle cx="13.6" cy="9.2" r="1.15" class="fill"/>',
+  coop: '<path d="M4.8 15.2V9.6L10 5.4l5.2 4.2v5.6z"/><ellipse cx="10" cy="11.9" rx="1.5" ry="2"/>',
+  easter_egg: '<ellipse cx="10" cy="10.4" rx="3.4" ry="4.6"/><path d="M6.7 10.6l1.1-1.1 1.1 1.1 1.1-1.1 1.1 1.1 1.1-1.1 1.1 1.1"/>',
+  firefighter: '<path d="M6.4 8.6h7.2l-1 6.4H7.4z M7 8.6c0-2.6 6-2.6 6 0"/>',
+  military: '<path d="M10 5.6l1.4 2.9 3.2.4-2.3 2.2.6 3.2-2.9-1.6-2.9 1.6.6-3.2-2.3-2.2 3.2-.4z"/>',
+  medical: '<path d="M8.6 6.4h2.8v2.8h2.8v2.8h-2.8v2.8H8.6V12H5.8V9.2h2.8z"/>',
+  clockmaker: '<circle cx="10" cy="11" r="4.1"/><path d="M10 8.6V11l1.8 1.2"/>',
+  postal: '<path d="M5.2 7.6h9.6v6.8H5.2z M5.2 7.9l4.8 3.6 4.8-3.6"/>',
+  clue: '<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.9" class="fill"/>',
+  fight: '<path d="M4.4 4.4l11.2 11.2M15.6 4.4L4.4 15.6"/>',
+  note: '<path d="M3.6 3.8h12.8v9H10.6L7.4 16v-3.2H3.6z"/>'
 };
 
-function mapGlyph(cat, size) {
-  const s = size || 14;
-  return '<svg class="map-glyph g-' + cat + '" viewBox="0 0 16 16" width="' + s + '" height="' + s + '" ' + SVG_ATTRS + ">" +
-    (MAP_GLYPHS[cat] || MAP_GLYPHS.note) + "</svg>";
+function mapCategory(cat) {
+  return ((mapState.info && mapState.info.categories) || []).find(function (x) { return x.key === cat; }) || null;
 }
 
-function mapCatLabel(cat) {
-  const c = ((mapState.info && mapState.info.categories) || []).find(function (x) { return x.key === cat; });
-  return c ? c.label : cat;
+function mapGlyph(cat, size) {
+  const s = size || 18;
+  const c = mapCategory(cat);
+  const group = c ? c.group : "yours";
+  return '<svg class="map-glyph grp-' + group + " g-" + cat + '" viewBox="0 0 20 20" width="' + s + '" height="' + s + '" ' + SVG_ATTRS + ">" +
+    (MAP_BADGES[group] || "") + '<g class="picto">' + (MAP_PICTOS[cat] || MAP_PICTOS.note) + "</g></svg>";
+}
+
+/* the label in the two-column rail: the group heading already says "supply" or "extraction" */
+function mapShortLabel(c) {
+  const s = c.label.replace(/ supply$/, "").replace(/^Extraction /, "").replace(/ name$/, "");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function toggleMapGroup(group) {
+  const members = ((mapState.info && mapState.info.categories) || []).filter(function (c) { return c.group === group; });
+  const show = members.every(function (c) { return mapState.hidden[c.key]; });
+  members.forEach(function (c) { mapState.hidden[c.key] = !show; });
+  refreshMapPoints();
+  refreshMapRail();
 }
 
 function mapCatSingular(cat) {
-  return { spawn: "Spawn", clue: "Clue", tool: "Tools", supply: "Supply", fight: "Fight", note: "Note" }[cat] || cat;
+  const c = mapCategory(cat);
+  return c ? c.label : cat;
 }
 
 async function loadMap(openId) {
@@ -118,8 +160,8 @@ function renderMap() {
   const links = info.links || {};
   const head =
     '<div class="page-head map-head"><div><h1>' + escapeHtml(m.name) + "</h1>" +
-    "<p>Your own marks on the map: spawns, clues, tools, supply, fights and notes. " +
-    "Pick a category on the right, then click the map.</p></div>" +
+    "<p>Where you come in and get out, threats, places, supply, and your own fights and notes. " +
+    "Pick a mark on the right, then click the map.</p></div>" +
     '<div class="page-actions">' +
     (links.ravenhq
       ? '<button type="button" class="btn btn-ghost btn-sm" data-action="map-link" data-key="ravenhq" ' +
@@ -203,11 +245,19 @@ function mapPointsHtml() {
       if (mapState.hidden[p.cat]) return;
       const on = sel && sel.id === p.id && sel.layer === layer;
       const lit = ctx && p.match === ctx;
+      if (p.cat === "compound" && p.label) {  // compound names are written on the map, not drawn as a mark
+        out.push(
+          '<button type="button" class="map-label ' + layer + (on ? " selected" : "") + '" style="left:' + (p.x * 100).toFixed(3) +
+          "%;top:" + (p.y * 100).toFixed(3) + '%" data-action="map-pick" data-layer="' + layer + '" data-id="' + escapeHtml(p.id) +
+          '">' + escapeHtml(p.label) + "</button>"
+        );
+        return;
+      }
       out.push(
         '<button type="button" class="map-pt ' + layer + " c-" + p.cat + (on ? " selected" : "") + (lit ? " lit" : "") +
         '" style="left:' + (p.x * 100).toFixed(3) + "%;top:" + (p.y * 100).toFixed(3) + '%" data-action="map-pick" data-layer="' +
         layer + '" data-id="' + escapeHtml(p.id) + '" title="' + escapeHtml((p.label ? p.label + " · " : "") + mapCatSingular(p.cat) +
-        (layer === "shared" ? " (shared)" : "")) + '">' + mapGlyph(p.cat, 16) + "</button>"
+        (layer === "shared" ? " (shared)" : "")) + '">' + mapGlyph(p.cat, 20) + "</button>"
       );
     });
   });
@@ -221,18 +271,22 @@ function refreshMapPoints() {
 
 function mapRailHtml(info, m) {
   const counts = mapCounts();
-  const cats = info.categories.map(function (c) {
-    const armed = mapState.place === c.key;
-    const hidden = !!mapState.hidden[c.key];
-    return '<div class="map-cat' + (armed ? " armed" : "") + (hidden ? " off" : "") + '">' +
-      '<button type="button" class="map-cat-place" data-action="map-place" data-cat="' + c.key + '" aria-pressed="' + armed +
-      '" title="' + (armed ? "Stop marking" : "Mark " + escapeHtml(mapCatSingular(c.key).toLowerCase()) + " on the map") + '"' +
-      (m.image_url ? "" : " disabled") + ">" +
-      mapGlyph(c.key, 15) + '<span class="map-cat-name">' + escapeHtml(c.label) + "</span>" +
-      '<span class="map-cat-count">' + (counts[c.key] || 0) + "</span></button>" +
-      '<button type="button" class="icon-btn map-cat-eye" data-action="map-hide" data-cat="' + c.key + '" aria-pressed="' + !hidden +
-      '" title="' + (hidden ? "Show " : "Hide ") + escapeHtml(c.label.toLowerCase()) + '" aria-label="' + (hidden ? "Show " : "Hide ") +
-      escapeHtml(c.label.toLowerCase()) + '">' + (hidden ? MAP_EYE_OFF : MAP_EYE) + "</button></div>";
+  const cats = (info.groups || []).map(function (g) {
+    const members = info.categories.filter(function (c) { return c.group === g.key; });
+    const hidden = members.every(function (c) { return mapState.hidden[c.key]; });
+    const items = members.map(function (c) {
+      const armed = mapState.place === c.key;
+      const off = !!mapState.hidden[c.key];
+      return '<button type="button" class="map-cat' + (armed ? " armed" : "") + (off ? " off" : "") + '" data-action="map-place" data-cat="' +
+        c.key + '" aria-pressed="' + armed + '" title="' + escapeHtml(armed ? "Stop marking" : "Mark: " + c.label + " (Shift+click hides it)") + '"' +
+        (m.image_url ? "" : " disabled") + ">" + mapGlyph(c.key, 18) + '<span class="map-cat-name">' + escapeHtml(mapShortLabel(c)) + "</span>" +
+        '<span class="map-cat-count">' + (counts[c.key] || "") + "</span></button>";
+    }).join("");
+    return '<div class="map-group"><div class="map-group-head"><span>' + escapeHtml(g.label) + "</span>" +
+      '<button type="button" class="icon-btn map-cat-eye" data-action="map-hide-group" data-group="' + g.key + '" aria-pressed="' + !hidden +
+      '" title="' + (hidden ? "Show " : "Hide ") + escapeHtml(g.label.toLowerCase()) + '" aria-label="' + (hidden ? "Show " : "Hide ") +
+      escapeHtml(g.label.toLowerCase()) + '">' + (hidden ? MAP_EYE_OFF : MAP_EYE) + "</button></div>" +
+      '<div class="map-cat-grid">' + items + "</div></div>";
   }).join("");
   const nShared = mapPoints("shared").length;
   const nMine = mapPoints("mine").length;
@@ -247,7 +301,7 @@ function mapRailHtml(info, m) {
       ? '<section class="panel map-ctx"><div class="map-ctx-body"><span>Marking for the match of</span><b>' + escapeHtml(ctx.label) + "</b>" +
         '<button type="button" class="link-btn" data-action="map-ctx-clear">Stop linking marks to it</button></div></section>'
       : "") +
-    '<section class="panel"><div class="panel-head"><h2>Marks</h2><span class="chip">click one to place</span></div>' +
+    '<section class="panel"><div class="panel-head"><h2>Marks</h2><span class="chip">pick one, then click the map</span></div>' +
     '<div class="map-cats">' + cats + "</div></section>" +
     '<section class="panel"><div class="panel-head"><h2>Layers</h2></div><div class="map-layers">' +
     layer("mine", "Yours", nMine, "Saved on this PC") +
@@ -274,15 +328,19 @@ function mapSelHtml() {
         : "");
   }
   const mine = mapState.selPt.layer === "mine";
-  const cats = (mapState.info.categories || []).map(function (c) {
-    return '<option value="' + c.key + '"' + (c.key === p.cat ? " selected" : "") + ">" + escapeHtml(mapCatSingular(c.key)) + "</option>";
+  const cats = (mapState.info.groups || []).map(function (g) {
+    return '<optgroup label="' + escapeHtml(g.label) + '">' + mapState.info.categories.filter(function (c) {
+      return c.group === g.key && (mine || c.key === p.cat);
+    }).map(function (c) {
+      return '<option value="' + c.key + '"' + (c.key === p.cat ? " selected" : "") + ">" + escapeHtml(c.label) + "</option>";
+    }).join("") + "</optgroup>";
   }).join("");
   return '<div class="panel-head"><h2>Selected</h2><span class="chip">' + (mine ? "yours" : "shared") + "</span></div>" +
     '<div class="map-sel-body">' +
     '<div class="map-sel-title">' + mapGlyph(p.cat, 18) + "<span>" + escapeHtml(p.label || mapCatSingular(p.cat)) + "</span></div>" +
     (mine
       ? '<label class="map-field"><span>Name</span><input type="text" class="map-input" data-map-label maxlength="60" ' +
-        'placeholder="e.g. Ammo crate by the barn" value="' + escapeHtml(p.label || "") + '"></label>' +
+        'placeholder="' + (p.cat === "compound" ? "Compound name, shown on the map" : "e.g. Behind the barn") + '" value="' + escapeHtml(p.label || "") + '"></label>' +
         '<label class="map-field"><span>Category</span><span class="select-wrap"><select data-map-cat>' + cats + "</select></span></label>"
       : "") +
     '<dl class="map-facts"><dt>Position</dt><dd>' + (p.x * 100).toFixed(1) + " , " + (p.y * 100).toFixed(1) + "</dd>" +
@@ -373,7 +431,7 @@ function onMapWheel(event) {
 
 function onMapDown(event) {
   if (event.button !== 0 || event.target.closest(".map-zoom")) return;
-  const pt = event.target.closest(".map-pt.mine");
+  const pt = event.target.closest(".map-pt.mine, .map-label.mine");
   mapState.drag = {
     x: event.clientX, y: event.clientY, px: mapState.px, py: mapState.py, moved: false,
     point: pt && !mapState.place ? pt.dataset.id : null, el: pt
@@ -415,7 +473,7 @@ function onMapUp(event) {
     return;
   }
   // the frame holds the pointer capture, so the click lands on it: pick the mark here
-  const ptEl = event.target.closest(".map-pt");
+  const ptEl = event.target.closest(".map-pt, .map-label");
   if (ptEl && !mapState.place) {
     pickMapPoint(ptEl.dataset.layer, ptEl.dataset.id);
     return;
