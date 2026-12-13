@@ -15,13 +15,14 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from hunt_companion import config
 from hunt_companion import gamelog
 from hunt_companion import maps
 from hunt_companion import summary
 from hunt_companion import shorts as hs
+from hunt_companion import stats
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
@@ -435,16 +436,17 @@ class App:
             mp["deaths"] += deaths
             mp["minutes"] = round(mp["minutes"] + (mins or 0), 1)
         totals["minutes"] = round(totals["minutes"], 1)
-        # A "night" runs 06:00 to 06:00, so a session that passes midnight stays one session.
         sessions: dict[str, dict] = {}
-        for m in out:
-            if m["kind"] == "aborted":
-                continue
-            start = datetime.fromisoformat(m["start"])
-            night = (start - timedelta(hours=6)).date().isoformat()
+        for m in stats.played(out):
+            night = stats.night_of(datetime.fromisoformat(m["start"]))
             s = sessions.setdefault(night, {"night": night, "first": m["start"], "last": m["end"] or m["start"],
                                             "matches": 0, "kills": 0, "deaths": 0, "minutes": 0.0,
-                                            "short": 0, "maps": {}, "extracted": 0, "died": 0})
+                                            "short": 0, "maps": {}, "extracted": 0, "died": 0,
+                                            "summaries": 0, "dollars": 0, "xp": 0, "blood_bonds": 0})
+            if m["summary"]:
+                s["summaries"] += 1
+                for key in ("dollars", "xp", "blood_bonds"):
+                    s[key] += stats.summary_value(m["summary"], key) or 0
             s["matches"] += 1
             s["kills"] += m["kills"]
             s["deaths"] += m["deaths"]
@@ -461,6 +463,12 @@ class App:
         first_clip = clips[0].time.isoformat() if clips else None
         return {"matches": out, "totals": totals, "sessions": sorted(sessions.values(), key=lambda s: s["night"]),
                 "clips_since": first_clip,
+                "coverage": stats.coverage(out, first_clip),
+                "summary_stats": stats.summary_stats(out),
+                "map_summary": stats.map_summary(out),
+                "map_kd": stats.clip_window_kd(out, first_clip),
+                "extraction_trend": stats.extraction_trend(out),
+                "extract_window": stats.EXTRACT_WINDOW,
                 "note": "Kills come from the summary screen when it was read, else from your NVIDIA clips; "
                         "deaths come from the clips. Failed joins are listed but not counted."}
 

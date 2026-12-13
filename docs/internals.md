@@ -78,6 +78,20 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   words like "clue" or "boss" only appear in chat lines, which carry player names and are
   never read.
 - Stats group matches by "night" (06:00 to 06:00), because calendar days split sessions.
+- **Stats sources start on different dates**, so every number names its source and start
+  (`stats.coverage`). Measured on this archive: Game.log covers 542 played matches from 31 Oct;
+  NVIDIA clips (kills and deaths) 84 matches from 8 Dec; summary screens 34 matches from 11 Dec,
+  and a value read later (Judgment Marks, 9 matches) has its own count. Deaths exist only in
+  clips, so K/D per map counts only matches since clip capture began (`stats.clip_window_kd`),
+  and its tooltip gives that match count, not the map's matches since 31 Oct beside it.
+- **Rolling extraction rate over 30 finished matches** (`stats.EXTRACT_WINDOW`). On 33 nights a
+  night held 4 to 32 finished matches (median 14). At the overall rate (36 %) the binomial
+  standard error of one median night is +-13 points, more than the night-to-night change worth
+  seeing; 30 matches (about two nights) brings it to +-9. Each night's own rate is still drawn,
+  faintly, next to the rolling line.
+- Not charted, for lack of data on that archive: squad size (81 trio, 2 solo, no duo), lobby
+  size (11 or 12 in 79 of 83 matches), net dollars after loadout cost (no loadouts recorded),
+  fight positions (no fight marks) and region (all EU).
 - Hunt rotates its logs and an uninstall deletes them, so `archive_logs` keeps a gzip copy
   of every finished log in `data\logs`, and `data\matches.json` keeps every match ever
   seen. A parse updates matches but never removes one.
