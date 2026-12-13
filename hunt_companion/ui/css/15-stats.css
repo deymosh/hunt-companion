@@ -1,0 +1,266 @@
+/* Stats tab: data sources, the earnings ledger, the paired night trends, the full summary columns.
+   Files load in number order: that order is the cascade, so a rule must not move to an earlier file. */
+
+/* ---------- sources: one chip per data source and its coverage ---------- */
+
+.stats-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.source-chip {
+  padding: 2px 8px;
+  border: 1px solid rgba(176, 141, 87, 0.3);
+  border-radius: 2px;
+  color: var(--brass);
+  font: 10px var(--data);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.source-chip.empty {
+  border-style: dashed;
+  color: var(--muted-2);
+}
+
+/* ---------- by map: mean Hunt Dollars ---------- */
+
+.map-table td.money {
+  color: var(--brass);
+  font: 11px var(--data);
+}
+
+/* ---------- earnings ledger (summary screens) ---------- */
+
+.ledger-panel {
+  overflow: hidden;
+  margin-top: 14px;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ledger-table thead th {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-2);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.ledger-table thead th.num,
+.ledger-table td.num {
+  text-align: right;
+}
+
+.ledger-table tbody th {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(176, 141, 87, 0.08);
+  color: var(--bone);
+  font: 400 13px var(--serif);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ledger-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(176, 141, 87, 0.08);
+  color: var(--bone-dim);
+  font: 11.5px var(--data);
+  white-space: nowrap;
+}
+
+.ledger-table tbody tr:hover {
+  background: rgba(176, 141, 87, 0.035);
+}
+
+/* The per-match mean is the figure the ledger exists for: it reads first. */
+.ledger-table td.lead {
+  color: var(--bone);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ledger-table .money-row td.lead {
+  color: var(--brass);
+}
+
+.ledger-table td.ext {
+  color: var(--moss);
+}
+
+.ledger-table td.died {
+  color: #aebbc7;
+}
+
+.ledger-n {
+  display: inline-block;
+  min-width: 22px;
+  margin-left: 6px;
+  color: var(--muted-2);
+  font-size: 9px;
+  text-align: right;
+}
+
+.ledger-best .num {
+  color: var(--bone-dim);
+}
+
+.ledger-where {
+  margin-left: 8px;
+  color: var(--muted-2);
+  font: 10.5px var(--sans, inherit);
+}
+
+.ledger-cov {
+  color: var(--muted-2) !important;
+  font-size: 10px !important;
+}
+
+.ledger-table tr.minor th,
+.ledger-table tr.minor td {
+  opacity: 0.62;
+}
+
+.ledger-table tbody tr:last-child th,
+.ledger-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ledger-foot {
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid rgba(176, 141, 87, 0.08);
+  color: var(--muted-2);
+  font-size: 10px;
+}
+
+/* ---------- sessions: K/D and extraction rate side by side ---------- */
+
+.session-trend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+}
+
+.trend-block {
+  min-width: 0;
+  margin: 0;
+}
+
+.trend-block figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.trend-title {
+  color: var(--bone-dim);
+  font: 400 12.5px var(--serif);
+}
+
+.trend-note {
+  overflow: hidden;
+  color: var(--muted-2);
+  font: 9.5px var(--data);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xtrend-line {
+  fill: none;
+  stroke: var(--moss);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.xtrend-dot {
+  fill: var(--moss);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+.xtrend-night {
+  stroke: var(--moss);
+  stroke-width: 2;
+  opacity: 0.35;
+}
+
+.xtrend-night:hover {
+  opacity: 1;
+}
+
+.session-row {
+  grid-template-columns: 92px 76px 82px minmax(0, 1fr) 70px 96px 86px 54px 92px;
+}
+
+.session-money {
+  color: var(--brass);
+  font: 10.5px var(--data);
+  text-align: right;
+}
+
+.session-xp {
+  color: var(--muted);
+  font: 10.5px var(--data);
+  letter-spacing: 0.02em;
+  text-align: right;
+}
+
+@media (max-width: 1000px) {
+  .session-trend {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (max-width: 860px) {
+  .session-row {
+    grid-template-columns: 82px minmax(0, 1fr) 54px;
+  }
+
+  .session-money,
+  .session-xp {
+    display: none;
+  }
+}
+
+/* ---------- matches: every summary value gets a column ---------- */
+
+.match-head-row,
+.match-row {
+  grid-template-columns:
+    132px minmax(120px, 1.4fr) 62px 76px 44px 46px 58px 58px 50px 56px 42px 44px 40px minmax(130px, 1.3fr);
+}
+
+.match-stat.summary-val.bounty,
+.match-stat.summary-val.monsters,
+.match-stat.summary-val.event {
+  color: var(--muted);
+}
+
+.match-stat.summary-val.bonds.got {
+  color: var(--oxblood-hi);
+  font-weight: 600;
+}
+
+.match-stat.summary-val.marks {
+  color: var(--muted-2);
+}
+
+@media (max-width: 1200px) {
+  .match-head-row,
+  .match-row {
+    grid-template-columns:
+      120px minmax(100px, 1.2fr) 54px 70px 38px 42px 52px 52px 44px 50px 38px 40px 36px minmax(110px, 1.2fr);
+    gap: 6px;
+  }
+}
