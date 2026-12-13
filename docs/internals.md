@@ -4,6 +4,24 @@ The design and the measurements behind each threshold. `README.md` covers what t
 sees; this file covers why the code does what it does. Numbers are measured on real
 captures unless marked otherwise.
 
+## Where files live (`appdirs.py`)
+
+Two roots, resolved in one place (`appdirs.resolve`) by the app, the watcher, the renderer and
+the tools:
+
+- **Media**, `Videos\Hunt Clips`: what the player browses (`raw`, `shorts`, `music`,
+  `obs_buffer`). The Videos folder comes from Windows (`SHGetKnownFolderPath`,
+  FOLDERID_Videos): its folder on disk is `Videos` in every language, but the player can move
+  it to another drive or OneDrive.
+- **App**, `%LOCALAPPDATA%\HuntCompanion`: `config.json`, `data`, `work`, `models`,
+  `training`, `logs`. Caches, models and logs stay out of the video library and its backups.
+
+`--base DIR` makes one flat root holding both parts, for test instances. A process started
+with it passes it on (`Dirs.base_args`) to the render child and to a watcher the app starts;
+without it, every process resolves the same two defaults, so the app and the watcher always
+agree. There is no automatic move from the older single-folder layout (one user had it, and
+moved the files by hand; `docs/guide.md` lists what to move).
+
 ## What the game gives us
 
 Hunt has no API. Overwolf dropped Hunt in 2023, and `attributes.xml` lost its match stats
@@ -315,7 +333,7 @@ per fight and sticky. `sep_eval.py` installs a run only when game SI-SDR ≥ bas
 
 - A stdlib `ThreadingHTTPServer` on 127.0.0.1 checks Host (DNS rebinding) and Origin
   (cross-site POSTs). The UI is shown in pywebview (WebView2). Caches live in `work\_app`
-  (thumbnails, OBS remuxes, offsets).
+  in the app root (thumbnails, OBS remuxes, offsets).
 - Window chrome: AUMID `HuntCompanion.App` (plus HKCU `AppUserModelId` DisplayName/IconUri
   for the toast header), DWM caption #14110e with text #e8dcc4, set in the `shown` event.
   `assets/icon.ico` small sizes are hand-drawn by `tools/make_icon.py`, so the "H" stays

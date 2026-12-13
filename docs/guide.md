@@ -16,12 +16,21 @@ Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can 
 - **Map** (key P): the four maps with your own marks, in five groups, each with its own badge shape and colour: spawns and exits (hunter spawn, extraction wagon and boat), threats (Rotjaw, Hellborn), places (compound names, hunting and watch towers, workbench, armory, cash register, dog kennel, chicken coop, easter egg), supply (firefighter, military, medical, clockmaker's and postal supply, beetle cocoon) and your own clues, fights and notes. Compound names are written on the map as text. Pick a mark on the right, then click the map; click a mark to name it, change its category or delete it, and drag your own marks to move them. Scroll or **+**/**−** to zoom, drag to move around. The eye on each group hides it, Shift+click hides one kind of mark, and the shared layer (marks that come with the app) can be switched off. A map name in Stats > Matches, or the Map button on a match recording, opens that map for that match: new marks are linked to it and its fights are ringed. "ravenhq map" opens huntshowdownravenhq.com's map in your browser. See Map layer below.
 - **Loadouts** (key O): build a loadout from the item list as a requisition slip with its total cost, tag which loadout you used on which night, and see the prices that changed since the last item update. Each fight header has a weapon select ("won with").
 - **Music**: the tracks in `music\`, with a preview player, how many Shorts use each, and each track's licence. CC BY tracks have a **Copy credit** button (put it in the Short's description), and fights list the credit they need. "Download the starter pack" fetches the default tracks.
-- **Settings** (saved in `Hunt Clips\config.json`, read by the renderer and the watcher): default layout, kill banner on/off, music volume, seconds kept before and after, audio source, when the watcher renders (manual by default; or after Hunt closes, between matches, or right away), removing NVIDIA's copy of each clip, OBS on/off, **Capture** (full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
+- **Settings** (saved in `%LOCALAPPDATA%\HuntCompanion\config.json`, read by the renderer and the watcher): default layout, kill banner on/off, music volume, seconds kept before and after, audio source, when the watcher renders (manual by default; or after Hunt closes, between matches, or right away), removing NVIDIA's copy of each clip, OBS on/off, **Capture** (full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
 - Press **?** for keyboard shortcuts.
 - The status bar at the bottom shows Hunt, the watcher (start/stop), OBS and NVIDIA Highlights. The H mark in the top bar goes back to Clips. The Log drawer shows the end of the watcher log.
-- **Tray icon**: shows whether the watcher runs (dot: green ok, amber needs attention, red stopped), with Open, Start/Stop watcher, folders and Quit. Closing the window keeps the app in the tray. A notification says when a new Short is ready; clicking it opens that fight. Windows 11 puts new tray icons in the overflow (^); drag it to the taskbar to keep it visible. Errors go to `Hunt Clips\app.log`.
+- **Tray icon**: shows whether the watcher runs (dot: green ok, amber needs attention, red stopped), with Open, Start/Stop watcher, folders and Quit. Closing the window keeps the app in the tray. A notification says when a new Short is ready; clicking it opens that fight. Windows 11 puts new tray icons in the overflow (^); drag it to the taskbar to keep it visible. Errors go to `logs\app.log` in the app folder.
 
 The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder shown in a WebView2 window (pywebview). It only answers requests from itself. Capture keeps running when the app is closed, because the watcher is a separate process.
+
+### Where your files live
+
+| Folder | What's in it |
+|---|---|
+| `%USERPROFILE%\Videos\Hunt Clips` | What you browse: `raw\` (NVIDIA clips, `obs\` replays, `matches\` recordings and their marks), `shorts\`, `music\`, and `obs_buffer\` (where OBS writes before the watcher files a replay). |
+| `%LOCALAPPDATA%\HuntCompanion` | The app's own files: `config.json`, `data\` (match archive, records, summaries, items, map images), `work\` (render work files and caches), `models\`, `training\`, `logs\` (`app.log`, `watcher.log`). |
+
+The Videos folder is wherever Windows has it (another drive or OneDrive included). `--base DIR` on `app`, `watcher` and `render` puts both parts in one folder instead (test instances); the app passes it on to the renders and the watcher it starts. Versions before this layout kept everything in `Hunt Clips`: to keep your settings and archive, stop the watcher and the app and move `config.json`, `data`, `work`, `models`, `training` and the `*.log` files to the new folder (logs into `logs\`).
 
 ## Match data (Game.log)
 
@@ -29,7 +38,7 @@ Hunt has no API, and since 2024 it no longer writes match stats to `attributes.x
 
 Each match also gets the server **region**, the **squad** size (players in your party in the menu when the match started; 1 = solo) and the **lobby** size (most players seen in the session). Only logs from build 58 on have these lines, so older matches show none. No player names are ever stored.
 
-**Our own archive.** Hunt rotates its logs and an uninstall deletes them, so the app keeps its own records in `Hunt Clips\data`:
+**Our own archive.** Hunt rotates its logs and an uninstall deletes them, so the app keeps its own records in `data\` in the app folder:
 - `logs\<name>.<size>.log.gz`: a compressed copy of every finished log (about 10× smaller), re-parsed when the parser learns something new;
 - `matches.json`: every match ever seen. A parse updates matches but never removes one, so stats survive without any log file;
 - `records.json`: your loadouts, the loadout per night and the weapon per fight;
@@ -58,7 +67,7 @@ Crytek's Terms of Service word "tools meant to supplement the interfaces" broadl
 
 ## The watcher
 
-The watcher (`python -m hunt_companion watcher`) runs in the background (`scripts\start_watcher.bat` / `scripts\stop_watcher.bat`; log in `...\Hunt Clips\watcher.log`):
+The watcher (`python -m hunt_companion watcher`) runs in the background (`scripts\start_watcher.bat` / `scripts\stop_watcher.bat`; log in `%LOCALAPPDATA%\HuntCompanion\logs\watcher.log`):
 
 1. When `HuntGame.exe` starts, it launches OBS minimized to the tray and turns on the replay buffer (45 s). It turns the buffer off again when Hunt closes.
 2. NVIDIA Highlights writes a clip into `%LOCALAPPDATA%\Temp\Highlights\Hunt  Showdown`. The watcher then immediately sends OBS `SaveReplayBuffer`, so the same moment is saved with separate tracks.
@@ -111,7 +120,7 @@ Per fight, the renderer measures each track's tempo (spectral-flux onsets, autoc
 ## Shorts from the command line
 
 1. Put the clips in `%USERPROFILE%\Videos\Hunt Clips\raw`. They must keep NVIDIA's names, e.g. `Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4`. The event text can be in any language: kills and deaths come from Game.log.
-2. Put copyright-safe music (the starter pack, or e.g. the YouTube Audio Library) in `...\Hunt Clips\music`.
+2. Put copyright-safe music (the starter pack, or e.g. the YouTube Audio Library) in `...\Videos\Hunt Clips\music`.
 3. Run:
 
 ```powershell
@@ -128,7 +137,7 @@ Dark, still footage is only cut as the death screen when Game.log shows the deat
 
 By default a brass "KILL" / "DOUBLE KILL" banner fades in near the kill (Settings > Overlay; `--overlay off` disables it). Encoder-black frames at the very end are trimmed automatically, and music is picked per fight by tempo and loudness (more kills -> faster track) and starts on a beat when the music folder has tracks.
 
-The finished Shorts go to `...\Hunt Clips\shorts`. Working files go to `...\Hunt Clips\work`, and the voice-removal results there are reused on the next run.
+The finished Shorts go to `...\Videos\Hunt Clips\shorts`. Working files go to `work\` in the app folder (`%LOCALAPPDATA%\HuntCompanion`), and the voice-removal results there are reused on the next run.
 
 Run `--help` for all options: `--all`, `--music-vol`, `--keep-voices`, `--no-obs`, `--since`, `--layout`, `--overlay`, `--separator`, `--base`.
 
@@ -145,8 +154,8 @@ Demucs (`htdemucs_ft`) removes voices well, but it also removes some hunter scre
 ```
 
 - **Splits are made per fight**, so overlapping replays never end up in both train and test. Splits never change when new replays are added, so the test set stays fixed.
-- **Extra clean speech** (e.g. a public speech dataset) can go in `Hunt Clips\training\extra_voice\`.
+- **Extra clean speech** (e.g. a public speech dataset) can go in `training\extra_voice\` in the app folder.
 - **`sep_eval.py` compares the run with the base model** on the held-out test split:
   - game SI-SDR: how well voices are removed;
   - leak dB and its 90th percentile: how much game audio, such as screams, is wrongly removed.
-- **`--install` copies the run in only if it is at least as good on both.** It goes to `Hunt Clips\models` as `huntvoice`; switch to it with config `shorts.separator = huntvoice` or `--separator huntvoice`. If the model is missing, rendering falls back to `htdemucs_ft`.
+- **`--install` copies the run in only if it is at least as good on both.** It goes to `models\` in the app folder as `huntvoice`; switch to it with config `shorts.separator = huntvoice` or `--separator huntvoice`. If the model is missing, rendering falls back to `htdemucs_ft`.

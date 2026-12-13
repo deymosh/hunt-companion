@@ -64,8 +64,10 @@ archive. The app shows it all and lives in the tray.
 - **Friends' voices stay out of your Shorts.** The game track is used on its own, or
   voices are removed when there is no separate track.
 - **No other player's name is stored**, from logs or anywhere else.
-- **Your files stay yours.** Everything lives in `%USERPROFILE%\Videos\Hunt Clips`,
-  deletes go to the Recycle Bin, and setup leaves your own OBS profiles alone.
+- **Your files stay yours.** Your clips, recordings, Shorts and music live in
+  `%USERPROFILE%\Videos\Hunt Clips`; the app's own files (settings, match archive, caches,
+  models) in `%LOCALAPPDATA%\HuntCompanion`. Deletes go to the Recycle Bin, and setup leaves
+  your own OBS profiles alone.
 
 ## Requirements
 

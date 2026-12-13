@@ -36,8 +36,11 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   (screenshots), `make_icon.py`.
 - `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `start_watcher.bat`,
   `stop_watcher.bat`. `tests/`: pytest, pure logic only. CI: `.github/workflows/ci.yml`.
-- User data never lives in the repo: everything goes to `%USERPROFILE%\Videos\Hunt Clips`
-  (`raw`, `music`, `work`, `shorts`, `data`, `models`, `training`, `config.json`).
+- User data never lives in the repo. `appdirs.py` resolves two roots, and no other file builds
+  them: media `Videos\Hunt Clips` (`raw`, `shorts`, `music`, `obs_buffer`; Videos from the
+  known folder) and app `%LOCALAPPDATA%\HuntCompanion` (`config.json`, `data`, `work`,
+  `models`, `training`, `logs`). `--base DIR` puts both in one folder and is passed on to
+  child processes (`Dirs.base_args`).
 
 ## Commands
 
@@ -53,7 +56,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   `scripts\start_watcher.bat`) and the app; UI files are re-read on reload.
 - Screenshots: `tools\ui_screenshot.py` (headless Edge, muted, `--js` steps, prints JS errors);
   `tools\screen_shot.py` for native chrome, tray and toasts. Before/after shots go to
-  `Hunt Clips\work\_ui_review\<topic>\{before,after}`.
+  `%LOCALAPPDATA%\HuntCompanion\work\_ui_review\<topic>\{before,after}`.
 - Python is the venv's 3.12. The system Python is too new for PyTorch, and torch/torchaudio
   stay pinned at 2.5.1 because newer torchaudio breaks Demucs' audio saving.
 
