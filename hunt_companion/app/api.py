@@ -787,7 +787,7 @@ class App:
                         "source_page": src.get("source_page") if img and img.suffix == ".png" else None,
                         "shared": len(shared["maps"][m["id"]]), "mine": len(self.map_points.maps[m["id"]]),
                         "matches": played.get(m["id"], 0)})
-        return {"maps": out, "categories": maps.CATEGORIES, "links": maps.LINKS,
+        return {"maps": out, "categories": maps.CATEGORIES, "groups": maps.GROUPS, "links": maps.LINKS,
                 "shared_licence": shared["licence"], "download": getattr(self, "_map_dl", None)}
 
     def map_detail(self, mid: str) -> dict:

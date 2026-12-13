@@ -61,12 +61,16 @@ function handleClick(event) {
       selectMap(actionEl.dataset.map);
       break;
     case "map-place":
-      setMapPlace(actionEl.dataset.cat);
+      if (event.shiftKey) {  // Shift+click shows or hides one category
+        mapState.hidden[actionEl.dataset.cat] = !mapState.hidden[actionEl.dataset.cat];
+        refreshMapPoints();
+        refreshMapRail();
+      } else {
+        setMapPlace(actionEl.dataset.cat);
+      }
       break;
-    case "map-hide":
-      mapState.hidden[actionEl.dataset.cat] = !mapState.hidden[actionEl.dataset.cat];
-      refreshMapPoints();
-      refreshMapRail();
+    case "map-hide-group":
+      toggleMapGroup(actionEl.dataset.group);
       break;
     case "map-pick":
       if (event.detail === 0) pickMapPoint(actionEl.dataset.layer, actionEl.dataset.id); // keyboard; the mouse is handled on the sheet

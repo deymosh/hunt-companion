@@ -39,13 +39,40 @@ WIKI_MAP_URL = "https://huntshowdown.wiki.gg/wiki/Maps"
 # External pages the app may open in the browser (the UI asks for them by key, never by URL).
 LINKS = {"ravenhq": RAVENHQ_URL, "wiki": WIKI_MAP_URL}
 
-CATEGORIES = [  # key, label; fights are personal and never part of the shared layer
-    {"key": "spawn", "label": "Spawns"},
-    {"key": "clue", "label": "Clues"},
-    {"key": "tool", "label": "Tools"},
+# What a mark can be, grouped the way the map reads: where you come in and get out, the
+# monsters worth knowing about, fixed places, what you loot, and your own notes. The types are the game's own; the
+# icons are ours (ui/js/map.js). Fights are personal and never part of the shared layer.
+GROUPS = [
+    {"key": "routes", "label": "Spawns and exits"},
+    {"key": "threats", "label": "Threats"},
+    {"key": "places", "label": "Places"},
     {"key": "supply", "label": "Supply"},
-    {"key": "fight", "label": "Fights"},
-    {"key": "note", "label": "Notes"},
+    {"key": "yours", "label": "Yours"},
+]
+CATEGORIES = [  # key, label, group
+    {"key": "spawn", "label": "Hunter spawn", "group": "routes"},
+    {"key": "wagon", "label": "Extraction wagon", "group": "routes"},
+    {"key": "boat", "label": "Extraction boat", "group": "routes"},
+    {"key": "rotjaw", "label": "Rotjaw", "group": "threats"},
+    {"key": "hellborn", "label": "Hellborn", "group": "threats"},
+    {"key": "compound", "label": "Compound name", "group": "places"},
+    {"key": "hunting_tower", "label": "Hunting tower", "group": "places"},
+    {"key": "watch_tower", "label": "Watch tower", "group": "places"},
+    {"key": "workbench", "label": "Workbench", "group": "places"},
+    {"key": "armory", "label": "Armory", "group": "places"},
+    {"key": "register", "label": "Cash register", "group": "places"},
+    {"key": "kennel", "label": "Dog kennel", "group": "places"},
+    {"key": "coop", "label": "Chicken coop", "group": "places"},
+    {"key": "easter_egg", "label": "Easter egg", "group": "places"},
+    {"key": "firefighter", "label": "Firefighter supply", "group": "supply"},
+    {"key": "military", "label": "Military supply", "group": "supply"},
+    {"key": "medical", "label": "Medical supply", "group": "supply"},
+    {"key": "clockmaker", "label": "Clockmaker's supply", "group": "supply"},
+    {"key": "postal", "label": "Postal supply", "group": "supply"},
+    {"key": "cocoon", "label": "Beetle cocoon", "group": "supply"},  # loot: it gives a beetle
+    {"key": "clue", "label": "Clue", "group": "yours"},
+    {"key": "fight", "label": "Fight", "group": "yours"},
+    {"key": "note", "label": "Note", "group": "yours"},
 ]
 CAT_KEYS = {c["key"] for c in CATEGORIES}
 SHARED_CATS = CAT_KEYS - {"fight"}

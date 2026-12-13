@@ -22,7 +22,7 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 | **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. |
 | **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
 | **Stats** | How am I doing? K/D and extraction rate per night and per map, session length, and a match history (extracted or died, XP, Hunt Dollars and kills from the summary screen) that survives Hunt deleting its logs. |
-| **Map** | Where do things happen? Each map with your own marks (spawns, clues, tools, supply, fights, notes), opened from any match, plus shared marks that come with the app. |
+| **Map** | Where do things happen? Each map with your own marks (spawns and exits, Rotjaw and Hellborn, towers, workbenches, armories, every kind of supply, compound names, fights and notes), opened from any match, plus shared marks that come with the app. |
 | **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
 | **Music** | Which tracks can I use? Copyright-safe music with each track's licence and the credit line it needs. |
 | **Settings** | Capture, recordings, Shorts and storage, with the disk space each folder uses. |

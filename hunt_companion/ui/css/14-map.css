@@ -16,7 +16,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr) 280px;
+  grid-template-columns: 210px minmax(0, 1fr) 300px;
   gap: 14px;
 }
 
@@ -235,31 +235,73 @@
   stroke: none;
 }
 
-/* category colour: brass for what you find, bone for what you read, oxblood for blood */
-.g-spawn { color: #d7b77a; }
+/* group colour: brass for the way in and out, ember for threats, bone for places, moss for
+   supply; your own marks keep their colours (oxblood for a fight, like the kill tallies) */
+.grp-routes { color: #d7b77a; }
+.grp-threats { color: #d9774a; }
+.grp-places { color: var(--bone); }
+.grp-supply { color: #a9bb8f; }
 .g-clue { color: var(--bone); }
-.g-tool { color: #a7b496; }
-.g-supply { color: var(--brass); }
 .g-fight { color: #c23a32; }
 .g-note { color: var(--bone-dim); }
 
-/* on the map a dark halo keeps each glyph readable on light and dark ground */
+.map-glyph .badge {
+  fill: rgba(10, 8, 7, 0.82);
+  stroke-width: 1.3;
+}
+
+.map-glyph .picto {
+  stroke-width: 1.45;
+}
+
+.map-glyph.grp-yours .picto {
+  stroke-width: 1.9;
+}
+
+/* on the map a dark halo keeps each icon readable on light and dark ground */
 .map-pt .map-glyph {
-  filter: drop-shadow(0 0 1.5px #0a0807) drop-shadow(0 0 1px #0a0807);
+  filter: drop-shadow(0 0 1.2px #0a0807) drop-shadow(0 1px 1px rgba(10, 8, 7, 0.8));
 }
 
-.map-pt.mine .map-glyph:not(.g-fight) {
-  fill: rgba(10, 8, 7, 0.55);
+.map-pt.mine.c-fight .map-glyph .picto {
+  stroke-width: 2.8;
 }
 
-.map-pt.mine.c-fight .map-glyph {
-  stroke-width: 2.6;
-}
-
-/* shared marks are drawn thinner and fainter than your own */
+/* shared marks are drawn fainter than your own */
 .map-pt.shared .map-glyph {
-  stroke-width: 1.2;
-  opacity: 0.78;
+  opacity: 0.8;
+}
+
+.map-pt.shared .map-glyph .badge {
+  stroke-dasharray: 2.2 1.4;
+}
+
+/* compound names, set on the map like the game's own labels */
+.map-label {
+  position: absolute;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--bone);
+  font: 400 13px/1.1 var(--serif);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #0a0807, 0 0 4px #0a0807, 0 1px 2px #0a0807;
+  transform: translate(-50%, -50%) scale(var(--inv));
+  cursor: pointer;
+}
+
+.map-label.shared {
+  color: var(--bone-dim);
+}
+
+.map-label.selected {
+  outline: 1px solid var(--bone);
+  outline-offset: 2px;
+}
+
+.map-frame.placing .map-label {
+  pointer-events: none;
 }
 
 .map-pt.selected::before {
@@ -337,51 +379,72 @@
 .map-cats {
   display: flex;
   flex-direction: column;
-  padding: 6px;
+  padding: 2px 6px 6px;
+}
+
+.map-group + .map-group {
+  border-top: 1px solid rgba(176, 141, 87, 0.08);
+}
+
+.map-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 2px 2px 6px;
+  color: var(--brass);
+  font: italic 400 12.5px var(--serif);
+}
+
+.map-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 4px;
+  padding-bottom: 4px;
 }
 
 .map-cat {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-}
-
-.map-cat-place {
-  display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 10px;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 3px;
   background: none;
   color: var(--bone-dim);
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
 
-.map-cat-place:hover:not(:disabled) {
+.map-cat:hover:not(:disabled) {
   background: var(--panel-hover);
 }
 
-.map-cat-place:disabled {
+.map-cat:disabled {
   cursor: default;
 }
 
-.map-cat.armed .map-cat-place {
+.map-cat.armed {
   border-color: var(--oxblood-hi);
   background: rgba(139, 30, 30, 0.16);
   color: var(--bone);
 }
 
-.map-cat.off .map-cat-place {
+.map-cat.off {
   color: var(--muted-2);
 }
 
 .map-cat.off .map-glyph {
-  opacity: 0.4;
+  opacity: 0.35;
+}
+
+.map-cat-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .map-cat-count {
@@ -391,8 +454,8 @@
 }
 
 .map-cat-eye {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
 }
 
 .map-cat-eye:hover {
