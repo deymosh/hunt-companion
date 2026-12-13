@@ -2,7 +2,7 @@
 
   venv\\Scripts\\python.exe tools\\ui_screenshot.py URL OUT.png [--tab Stats] [--size 1440x900] [--wait 4]
 
-URL: a running app (port in %USERPROFILE%\\Videos\\Hunt Clips\\work\\_app\\app.port) or
+URL: a running app (port in %LOCALAPPDATA%\\HuntCompanion\\work\\_app\\app.port) or
 `python -m hunt_companion app --no-window --port N` (that exits if the app window is already open - single instance).
 --tab clicks the nav button with that exact text before the shot.
 """
@@ -10,9 +10,11 @@ import argparse
 import base64
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 import websocket  # websocket-client (requirements-dev.txt): drives headless Edge over CDP
@@ -32,7 +34,16 @@ ap.add_argument("--js-wait", type=float, default=1.0)
 a = ap.parse_args()
 errors: list[str] = []
 
-profile = os.path.join(tempfile.gettempdir(), "hc_ui_screenshot_profile")
+
+def same_page(target: str, want: str) -> bool:
+    """Is this CDP target the page for URL? (Edge may add a trailing slash or a fragment.)"""
+    t, w = urllib.parse.urlsplit(target), urllib.parse.urlsplit(want)
+    return (t.scheme, t.netloc, t.path.rstrip("/")) == (w.scheme, w.netloc, w.path.rstrip("/"))
+
+
+# A new profile per run: with a reused one, Edge restores the tab of a run that taskkill /F ended,
+# and the shot could show that old page instead of URL.
+profile = tempfile.mkdtemp(prefix="hc_ui_screenshot_")
 p = subprocess.Popen([EDGE, "--headless=new", "--mute-audio", "--autoplay-policy=user-gesture-required",
                       "--disable-gpu", "--no-first-run", f"--remote-debugging-port={a.port}",
                       f"--user-data-dir={profile}", f"--window-size={a.size.replace('x', ',')}", a.url])
@@ -41,7 +52,7 @@ try:
     for _ in range(40):
         try:
             page = next(x for x in json.load(urllib.request.urlopen(f"http://127.0.0.1:{a.port}/json"))
-                        if x.get("type") == "page")
+                        if x.get("type") == "page" and same_page(x.get("url", ""), a.url))
             break
         except Exception:
             time.sleep(0.5)
@@ -89,3 +100,8 @@ try:
         print("  JS", e)
 finally:
     subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+    for _ in range(10):  # Edge's child processes let go of the profile a moment after the kill
+        shutil.rmtree(profile, ignore_errors=True)
+        if not os.path.exists(profile):
+            break
+        time.sleep(0.5)
