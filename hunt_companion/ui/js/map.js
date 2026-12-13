@@ -31,8 +31,12 @@ const MAP_PICTOS = {
   spawn: '<circle cx="10" cy="6.9" r="1.9"/><path d="M6.3 14.6c0-2.6 1.6-4.3 3.7-4.3s3.7 1.7 3.7 4.3"/>',
   wagon: '<circle cx="10" cy="10" r="4.6"/><path d="M10 5.4v9.2M5.4 10h9.2"/>',
   boat: '<path d="M4.8 11.4h10.4l-2.1 3.4H6.9z M10 4.8v6.6 M10 5.4l3.6 4.4H10"/>',
-  rotjaw: '<path d="M4.8 7.4h10.4 M6.4 7.4l1.3 2.5 1.3-2.5 M11 7.4l1.3 2.5 1.3-2.5 M4.8 12.8h10.4 M8.7 12.8l1.3-2.5 1.3 2.5"/>',
-  hellborn: '<path d="M10 4.4c2.8 2.6 3.9 4.6 3.9 6.6a3.9 3.9 0 0 1-7.8 0c0-1.5.8-2.6 1.7-3.4.2 1.3.9 2 1.6 2.3.3-2-.1-3.7.6-5.5z"/>',
+  /* Rotjaw: a crocodile's head in profile, jaws open, the eye on top of the skull */
+  rotjaw: '<path d="M6.4 7.2l9.4 2.3 M6.4 13.2l9.4-2.1 M6.4 7.2a3 3 0 0 0 0 6 M9.2 7.9l.5 1.3.7-1 M12.2 8.6l.5 1.2.7-.9 M10.6 12.5l.5-1.2.6 1"/>' +
+    '<circle cx="7.6" cy="6.3" r="1.1" class="fill"/>',
+  /* Hellborn: a hulking figure with a flame for a head */
+  hellborn: '<path d="M10 3.6c1.3 1.1 1.8 2 1.8 3a1.8 1.8 0 0 1-3.6 0c0-.8.5-1.4 1-1.9.1.6.4.9.7 1 .2-.8 0-1.4.1-2.1z' +
+    ' M5.2 15.8l.8-4.6 2.3-2.4h3.4l2.3 2.4.8 4.6 M8.5 15.8v-3.6 M11.5 15.8v-3.6"/>',
   cocoon: '<ellipse cx="10" cy="10" rx="3.3" ry="5"/><path d="M6.9 8.2h6.2M6.9 11.8h6.2"/>',
   compound: '<path d="M5.6 6h8.8 M10 6v8.6 M8.2 14.6h3.6"/>',
   hunting_tower: '<path d="M7.2 15.2L8.6 6h2.8l1.4 9.2 M6.2 6h7.6 M7.8 11h4.4 M8.2 8.6h3.6"/>',
@@ -431,10 +435,12 @@ function onMapWheel(event) {
 
 function onMapDown(event) {
   if (event.button !== 0 || event.target.closest(".map-zoom")) return;
-  const pt = event.target.closest(".map-pt.mine, .map-label.mine");
+  // the frame takes the pointer capture below, so later events target it: remember the mark now
+  const hit = event.target.closest(".map-pt, .map-label");
+  const pt = hit && hit.dataset.layer === "mine" ? hit : null;
   mapState.drag = {
     x: event.clientX, y: event.clientY, px: mapState.px, py: mapState.py, moved: false,
-    point: pt && !mapState.place ? pt.dataset.id : null, el: pt
+    point: pt && !mapState.place ? pt.dataset.id : null, el: pt, hit: hit
   };
   event.currentTarget.setPointerCapture(event.pointerId);
 }
@@ -472,8 +478,7 @@ function onMapUp(event) {
     }
     return;
   }
-  // the frame holds the pointer capture, so the click lands on it: pick the mark here
-  const ptEl = event.target.closest(".map-pt, .map-label");
+  const ptEl = d.hit;
   if (ptEl && !mapState.place) {
     pickMapPoint(ptEl.dataset.layer, ptEl.dataset.id);
     return;
@@ -520,7 +525,9 @@ async function savePoint(point, message, isNew) {
   syncMapCount();
   refreshMapPoints();
   refreshMapRail();
-  if (isNew) {
+  // a compound mark is its name, so type it right away; other marks keep the map in charge
+  // (Esc, more clicks) and can be named later
+  if (isNew && saved.cat === "compound") {
     const input = document.querySelector("input[data-map-label]");
     if (input) input.focus();
   }
@@ -647,6 +654,9 @@ function handleMapChange(target) {
 function handleMapKey(event) {
   if (state.view !== "map") return false;
   if (event.key === "Escape" && (mapState.place || mapState.selPt)) {
+    // Esc in the name field saves the name (blur fires change) and then works as on the map
+    const field = document.activeElement;
+    if (field && field.closest && field.closest(".map-rail") && field.blur) field.blur();
     if (mapState.place) setMapPlace(mapState.place);
     else {
       mapState.selPt = null;
