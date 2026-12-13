@@ -151,10 +151,12 @@ function renderSettings() {
     '<div class="settings-col">' +
     '<section class="panel settings-panel"><div class="panel-head"><h2>In game</h2><p>Summary screen and overlay</p></div>' +
     inGameRows + "</section>" +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>App</h2><p>Window and notifications</p></div>' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>App</h2><p>Window, notifications and updates</p></div>' +
     settingRow("Closing the window keeps Hunt Companion in the tray", "Quit from the tray icon.", switchHtml("app.close_to_tray", c.app.close_to_tray)) +
     settingRow("Notify me when a Short is ready", "Click the notification to open the fight.", switchHtml("app.notify_shorts", c.app.notify_shorts)) +
     settingRow("Start in the tray when I sign in", "Adds a shortcut to your Startup folder.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
+    settingRow("Check for updates", "Once a day, asks GitHub for the latest release. Nothing about you is sent.", switchHtml("app.check_updates", c.app.check_updates)) +
+    '<div id="updateBox">' + updateHtml() + "</div>" +
     "</section>" +
     "</div>" +
     '<section class="panel settings-panel storage-wide"><div class="panel-head"><h2>Storage</h2><p>Videos in Hunt Clips, work files in the app folder</p></div>' +
@@ -274,5 +276,99 @@ async function cleanCache(what) {
     toast("Cleared " + names[what] + ": " + formatBytes(res.freed) + " freed.");
   } catch (e) {
     toast("Could not clear " + names[what] + ": " + (e && e.message ? e.message : "no answer"));
+  }
+}
+
+/* ---------- updates ---------- */
+
+// GET /api/update answers from the server's cache at once and refreshes a stale cache in the
+// background, so the first answer after a day may be old: ask again a little later, then hourly.
+function startUpdateChecks() {
+  loadUpdate(false);
+  window.setTimeout(function () { loadUpdate(false); }, 20000);
+  window.setInterval(function () { loadUpdate(false); }, 3600000);
+}
+
+async function loadUpdate(force) {
+  if (force) {
+    state.updateBusy = true;
+    renderUpdateBox();
+  }
+  try {
+    state.update = force
+      ? await requestJson("/api/update/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      : await requestJson("/api/update");
+  } catch (e) {
+    if (force) state.update = Object.assign({}, state.update || {}, { error: e && e.message ? e.message : "no answer" });
+  }
+  state.updateBusy = false;
+  applyUpdate();
+}
+
+function applyUpdate() {
+  const u = state.update;
+  const btn = document.getElementById("updateBtn");
+  if (btn) {
+    const newer = !!(u && u.newer && u.latest);
+    btn.hidden = !newer;
+    if (newer) {
+      const text = "Hunt Companion " + u.latest + " is out: open Settings to update";
+      btn.title = text;
+      const label = document.getElementById("updateBtnLabel");
+      if (label) label.textContent = text;
+    }
+  }
+  renderUpdateBox();
+}
+
+function renderUpdateBox() {
+  const box = document.getElementById("updateBox");
+  if (box) box.innerHTML = updateHtml();
+}
+
+function agoText(epochSeconds) {
+  if (!epochSeconds) return "";
+  const mins = Math.max(0, Math.round((Date.now() / 1000 - epochSeconds) / 60));
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + " min ago";
+  const hours = Math.round(mins / 60);
+  return hours < 48 ? hours + " h ago" : Math.round(hours / 24) + " days ago";
+}
+
+function updateHtml() {
+  const u = state.update;
+  const current = (u && u.current) || (state.status && state.status.version) || "";
+  let help;
+  if (state.updateBusy) help = "Asking GitHub…";
+  else if (!u) help = "Not checked yet.";
+  else if (u.newer) {
+    help = "Hunt Companion " + u.latest + " is out. Update closes the app, installs the release and starts it again.";
+    if (u.git) help += " A git checkout moves to the release tag, unless it is on a branch or has changes.";
+  } else if (u.error && !u.checked) help = "GitHub didn't answer (" + u.error + ").";
+  else if (u.disabled) help = "Update checks are off. Check now still asks once.";
+  else if (!u.latest) help = "No release is published yet. Checked " + agoText(u.checked) + ".";
+  else help = "You have the latest release. Checked " + agoText(u.checked) + ".";
+  if (u && u.error && u.checked) help += " The last check failed: " + u.error + ".";
+  const buttons =
+    (u && u.newer && u.url ? '<button type="button" class="btn btn-ghost btn-sm" data-action="update-notes">What\'s new</button>' : "") +
+    '<button type="button" class="btn btn-ghost btn-sm" data-action="update-check"' + (state.updateBusy ? " disabled" : "") + ">Check now</button>" +
+    (u && u.newer ? '<button type="button" class="btn btn-primary btn-sm" data-action="update-install">Update to ' + escapeHtml(u.latest) + "</button>" : "");
+  return settingRow("Version " + escapeHtml(current), escapeHtml(help), buttons, true);
+}
+
+function confirmUpdate() {
+  const u = state.update;
+  if (!u || !u.newer) return;
+  askConfirm("Update to " + u.latest + "?", "Hunt Companion and the watcher close, a PowerShell window installs " + u.latest +
+    " and runs setup, then the app starts again. Your clips, Shorts and settings stay where they are.", "Update", installUpdate);
+}
+
+async function installUpdate() {
+  try {
+    const res = await requestJson("/api/update/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (res && res.error) throw new Error(res.error);
+    toast("Updating to " + res.tag + ". Follow the PowerShell window; the app closes in a moment.");
+  } catch (e) {
+    toast("Could not start the update: " + (e && e.message ? e.message : "no answer"));
   }
 }

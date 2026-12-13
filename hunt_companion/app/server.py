@@ -127,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
                                               "choices": {f"{s}.{k}": v for (s, k), v in config.CHOICES.items()}},
                       "/api/disk": lambda: a.disk.value or a._disk(), "/api/music": a.music_list,
                       "/api/recordings": a.recording_list, "/api/items": a.items, "/api/loadouts": a.loadouts,
-                      "/api/maps": a.maps_info}
+                      "/api/update": a.update_info, "/api/maps": a.maps_info}
             if path in routes:
                 return self.send_json(200, routes[path]())
             if path == "/api/map":
@@ -181,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/clean": lambda: a.clean(str(body.get("what", ""))),
                 "/api/music/pack": a.music_pack,
                 "/api/maps/download": a.maps_download,
+                "/api/update/check": lambda: a.update_info(force=True),
+                "/api/update/install": a.update_install,
                 "/api/map-point": lambda: a.map_point(body),
                 "/api/link": lambda: a.open_link(str(body.get("key", ""))),
                 "/api/loadout": lambda: (a.records.delete_loadout(str(body.get("delete"))) if body.get("delete")
