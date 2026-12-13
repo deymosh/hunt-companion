@@ -346,6 +346,24 @@ screen carries them), so the summary page is read from a screenshot.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs
   each refresh against the previous file.
 
+## Versions and releases (`updates.py`, `scripts/update.ps1`)
+
+- `hunt_companion.__version__` is the version. `CHANGELOG.md` holds one `## [X.Y.Z]`
+  section per release, and a test fails when the current version has none.
+- Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: the tests, a check that the
+  tag matches `__version__`, then `gh release create` with that changelog section as notes.
+  Versions stay 0.x until install and update are smooth, and each release needs the
+  owner's go-ahead.
+- The update check reads `releases/latest` from the GitHub API without a token (60 requests
+  an hour per IP; the app makes one a day) and caches it in `data\update.json`. A 404 means
+  no release yet. Network errors keep the cached answer, and the app tries again after an
+  hour. The app answers from the cache at once and refreshes a stale one in a background
+  thread, so opening it never waits on GitHub.
+- `update.ps1` checks before it stops anything: a git checkout on a branch or with local
+  changes is refused, so a developer's work is never moved. GitHub answers a missing tag
+  zip with an HTML page, so the download counts only when it starts with the zip magic `PK`.
+  Copying with `robocopy /E` adds and replaces files but deletes none, and skips `venv`.
+
 ## Map layer (`maps.py`, `ui/js/map.js`, `tools/map_images.py`)
 
 - **Images.** The wiki has a blank 2048×2048 PNG per map (`File:Map <name> Blank.png`), the
