@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Check the tag matches the version
+        shell: bash
+        run: |
+          version="v$(python -c 'import hunt_companion; print(hunt_companion.__version__)')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match $version in hunt_companion/__init__.py"
+            exit 1
+          fi
+
+      - name: Extract the release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import hunt_companion
+          from hunt_companion.updates import changelog_section
+
+          version = hunt_companion.__version__
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              notes = changelog_section(f.read(), version)
+          if notes is None:
+              raise SystemExit(f"CHANGELOG.md has no section for {version}")
+          with open("notes.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+          EOF
+
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Hunt Companion $GITHUB_REF_NAME" --notes-file notes.md
