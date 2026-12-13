@@ -197,20 +197,37 @@ function buildStatsModel(data) {
       ? totalMinutes / totalMatches
       : null;
 
+  // Kills and deaths per map count only matches since clip capture began (map_kd from the server):
+  // deaths exist only in clips, so older matches would add kills without deaths.
+  const mapKd = data.map_kd && typeof data.map_kd === "object" && data.map_kd.maps ? data.map_kd.maps : null;
+  const mapSummary = data.map_summary && typeof data.map_summary === "object" ? data.map_summary : {};
   const mapEntries = new Map();
   matches.forEach(function (match) {
     if (match.kind === "aborted") return; // failed join: not a match played
     const name = String(match.map_name || match.map || "Unknown");
     let entry = mapEntries.get(name);
     if (!entry) {
-      entry = { name: name, matches: 0, minutes: 0, kills: 0, deaths: 0, extracted: 0, died: 0 };
+      const kd = mapKd && mapKd[name] ? mapKd[name] : null;
+      const money = mapSummary[name] && mapSummary[name].dollars ? mapSummary[name].dollars : null;
+      entry = {
+        name: name, matches: 0, minutes: 0, kills: 0, deaths: 0, extracted: 0, died: 0,
+        kdMatches: kd ? num(kd.matches) : 0,
+        dollars: money ? maybeNum(money.per_match) : null,
+        dollarsN: money ? num(money.n) : 0
+      };
+      if (kd) {
+        entry.kills = num(kd.kills);
+        entry.deaths = num(kd.deaths);
+      }
       mapEntries.set(name, entry);
     }
     entry.matches += 1;
     const minutes = maybeNum(match.minutes);
     if (minutes !== null) entry.minutes += minutes;
-    entry.kills += num(match.kills);
-    entry.deaths += num(match.deaths);
+    if (!mapKd) {
+      entry.kills += num(match.kills);
+      entry.deaths += num(match.deaths);
+    }
     if (match.outcome === "extracted") entry.extracted += 1;
     else if (match.outcome === "died") entry.died += 1;
   });
@@ -286,6 +303,9 @@ function buildStatsModel(data) {
         kd: maybeNum(session.kd),
         extracted: num(session.extracted),
         died: num(session.died),
+        summaries: num(session.summaries),
+        dollars: num(session.dollars),
+        xp: num(session.xp),
         maps: Array.isArray(session.maps) ? session.maps.filter(function (m) { return typeof m === "string"; }) : []
       };
     })
@@ -293,7 +313,16 @@ function buildStatsModel(data) {
       return a.night < b.night ? -1 : a.night > b.night ? 1 : 0;
     });
 
+  const trend = (Array.isArray(data.extraction_trend) ? data.extraction_trend : [])
+    .filter(function (n) {
+      return n && typeof n.night === "string" && maybeNum(n.rolling) !== null;
+    });
+
   return {
+    coverage: data.coverage && typeof data.coverage === "object" ? data.coverage : {},
+    summaryStats: data.summary_stats && typeof data.summary_stats === "object" ? data.summary_stats : {},
+    trend: trend,
+    extractWindow: num(data.extract_window) || 30,
     matches: matches,
     matchCount: totalMatches,
     totalMinutes: totalMinutes,
@@ -331,61 +360,76 @@ function statTile(label, value, sub, className) {
   );
 }
 
+// "since 8 Dec" from an ISO time, "" when the source has no data yet.
+function sinceText(iso) {
+  const d = parseIso(iso);
+  return d ? "since " + formatDayLabel(d) : "";
+}
+
 function statsTilesHtml(model) {
   const kdText = model.kd === null ? "—" : model.kd.toFixed(2);
-  const kdSub =
-    model.kd === null
-      ? "no deaths in clip data"
-      : model.cutoff
-        ? "clip data only"
-        : "all matches";
+  const logSince = sinceText(model.coverage.gamelog_since);
+  const clipSince = model.cutoff ? sinceText(model.coverage.clips_since || model.cutoff.toISOString()) : "";
+  const clipSub = clipSince ? "clips " + clipSince : "no clips yet";
   return (
-    statTile("Matches played", formatInt(model.matchCount), "recorded", "") +
-    statTile("Hours played", (model.totalMinutes / 60).toFixed(1) + " h", "total play time", "") +
-    statTile(
-      "Kills",
-      formatInt(model.kills),
-      model.cutoff ? "since clip capture" : "recorded",
-      "kills"
-    ) +
-    statTile(
-      "Deaths",
-      formatInt(model.deaths),
-      model.cutoff ? "since clip capture" : "recorded",
-      "deaths"
-    ) +
-    statTile("K/D", kdText, kdSub, "kd") +
+    statTile("Matches played", formatInt(model.matchCount), logSince ? "Game.log " + logSince : "Game.log", "") +
+    statTile("Hours played", (model.totalMinutes / 60).toFixed(1) + " h", logSince ? "Game.log " + logSince : "Game.log", "") +
+    // summary screens add kills too, but they start after clip capture, so the clip date covers both
+    statTile("Kills", formatInt(model.kills), clipSub, "kills") +
+    statTile("Deaths", formatInt(model.deaths), clipSub, "deaths") +
+    statTile("K/D", kdText, model.kd === null ? "no deaths in clip data" : clipSub, "kd") +
     statTile(
       "Extracted",
       formatRate(model.extracted, model.died),
       model.extracted + model.died
-        ? formatInt(model.extracted) + " of " + formatInt(model.extracted + model.died) + " matches"
+        ? formatInt(model.extracted) + " of " + formatInt(model.extracted + model.died) + ", Game.log"
         : "no finished matches",
       "extracted"
     ) +
-    statTile(
-      "Avg match",
-      formatStatsMinutes(model.averageMinutes),
-      "per match",
-      ""
-    )
+    statTile("Avg match", formatStatsMinutes(model.averageMinutes), "length, Game.log", "")
   );
 }
 
-function statsMapTotal(maps) {
+// One chip per data source: what it covers and since when. Every number on the page names one of these.
+function statsSourcesHtml(model) {
+  const c = model.coverage;
+  const chip = function (name, n, since, tip) {
+    const text = since
+      ? name + ": " + formatInt(n) + " " + plural(num(n), "match", "matches") + " " + since
+      : name + ": none yet";
+    return '<span class="source-chip' + (since ? "" : " empty") + '" title="' + escapeHtml(tip) + '">' +
+      escapeHtml(text) + "</span>";
+  };
+  return (
+    '<div class="stats-sources">' +
+    chip("Game.log", c.gamelog_matches, sinceText(c.gamelog_since),
+      "Map, length and whether you extracted or died, for every match the game logged") +
+    chip("Clips", c.clip_matches, sinceText(c.clips_since),
+      "Kills and deaths from NVIDIA highlight clips, since clip capture began") +
+    chip("Summary screens", c.summary_matches, sinceText(c.summary_since),
+      "XP, Hunt Dollars, bounty, monsters, Blood Bonds, event points and Judgment Marks read from the screen after each match") +
+    "</div>"
+  );
+}
+
+function statsMapTotal(maps, dollars) {
   const sum = function (key) {
     return maps.reduce(function (n, entry) { return n + (Number(entry[key]) || 0); }, 0);
   };
   const kills = sum("kills"), deaths = sum("deaths");
+  const money = dollars ? maybeNum(dollars.per_match) : null;
   return (
     '<tfoot><tr><td>All maps</td><td class="num">' + escapeHtml(formatInt(sum("matches"))) + "</td><td></td>" +
     '<td class="num">' + rateCell(sum("extracted"), sum("died")) + "</td>" +
     '<td class="num">' + escapeHtml(formatInt(kills)) + '</td><td class="num">' + escapeHtml(formatInt(deaths)) + "</td>" +
-    '<td class="num"><span class="kd">' + (deaths ? (kills / deaths).toFixed(2) : kills ? "∞" : "—") + "</span></td></tr></tfoot>"
+    '<td class="num"><span class="kd">' + (deaths ? (kills / deaths).toFixed(2) : kills ? "∞" : "—") + "</span></td>" +
+    '<td class="num money">' + (money ? "$" + escapeHtml(formatInt(money)) : '<span class="muted-dash">—</span>') +
+    "</td></tr></tfoot>"
   );
 }
 
 function statsMapHtml(model) {
+  const clipSince = sinceText(model.coverage.clips_since);
   const rows = model.maps.length
     ? model.maps
         .map(function (entry) {
@@ -413,32 +457,114 @@ function statsMapHtml(model) {
             '<td class="num">' +
             escapeHtml(formatInt(entry.deaths)) +
             "</td>" +
-            '<td class="num"><span class="kd">' +
+            '<td class="num"><span class="kd" title="' +
+            escapeHtml("Over " + entry.kdMatches + " " + plural(entry.kdMatches, "match", "matches") + " " + clipSince) +
+            '">' +
             (entry.deaths ? (entry.kills / entry.deaths).toFixed(2) : entry.kills ? "∞" : "—") +
-            "</span></td></tr>"
+            "</span></td>" +
+            '<td class="num money">' +
+            (entry.dollars === null
+              ? '<span class="muted-dash">—</span>'
+              : '<span title="' + escapeHtml("Mean of " + entry.dollarsN + " summary " +
+                  plural(entry.dollarsN, "screen")) + '">$' + escapeHtml(formatInt(entry.dollars)) + "</span>") +
+            "</td></tr>"
           );
         })
         .join("")
-    : '<tr><td class="map-empty" colspan="7">No map data yet.</td></tr>';
+    : '<tr><td class="map-empty" colspan="8">No map data yet.</td></tr>';
 
   return (
     '<section class="panel map-panel">' +
-    '<div class="panel-head"><h2>By map</h2><span class="chip">share of time</span></div>' +
+    '<div class="panel-head"><h2>By map</h2><span class="chip">' +
+    escapeHtml(clipSince ? "kills and deaths " + clipSince : "share of time") + "</span></div>" +
     '<table class="map-table">' +
     "<thead><tr>" +
     "<th>Map</th>" +
-    '<th class="num">Matches</th>' +
-    "<th>Share of time</th>" +
-    '<th class="num" title="Share of finished matches you extracted from">Extracted</th>' +
-    '<th class="num">Kills</th>' +
-    '<th class="num">Deaths</th>' +
-    '<th class="num" title="Kills per death, from clips">K/D</th>' +
+    '<th class="num" title="Matches in Game.log">Matches</th>' +
+    '<th title="Share of play time, Game.log">Share of time</th>' +
+    '<th class="num" title="Share of finished matches you extracted from, Game.log">Extracted</th>' +
+    '<th class="num" title="' + escapeHtml("Kills " + (clipSince || "") + ", from clips and summary screens") + '">Kills</th>' +
+    '<th class="num" title="' + escapeHtml("Deaths " + (clipSince || "") + ", from clips") + '">Deaths</th>' +
+    '<th class="num" title="' + escapeHtml("Kills per death over the matches " + (clipSince || "with clips")) + '">K/D</th>' +
+    '<th class="num" title="Mean Hunt Dollars per match, from summary screens">$ / match</th>' +
     "</tr></thead>" +
     "<tbody>" +
     rows +
     "</tbody>" +
-    (model.maps.length > 1 ? statsMapTotal(model.maps) : "") +
+    (model.maps.length > 1 ? statsMapTotal(model.maps, model.summaryStats.dollars) : "") +
     "</table></section>"
+  );
+}
+
+// Summary-screen values in display order. Judgment Marks come last and quieter: few matches give any.
+const LEDGER_ROWS = [
+  { key: "dollars", label: "Hunt Dollars", money: true },
+  { key: "xp", label: "XP", tip: "Total XP (hunter and bloodline) from the summary screen" },
+  { key: "bounty", label: "Bounty" },
+  { key: "monsters", label: "Monsters", tip: "Monsters killed" },
+  { key: "blood_bonds", label: "Blood Bonds" },
+  { key: "battle_pass", label: "Event points", tip: "Battle pass or event points" },
+  { key: "judgment_marks", label: "Judgment Marks", minor: true }
+];
+
+function ledgerValue(value, row) {
+  const n = maybeNum(value);
+  if (n === null) return '<span class="muted-dash">—</span>';
+  // Small means (Blood Bonds, Judgment Marks) keep one decimal; a rounded 0 would hide them.
+  const text = Math.abs(n) < 10 && n % 1 !== 0 ? n.toFixed(1) : formatInt(n);
+  return escapeHtml((row.money ? "$" : "") + text);
+}
+
+function statsLedgerHtml(model) {
+  const s = model.summaryStats;
+  const read = num(model.coverage.summary_matches);
+  if (!read) return "";
+  const rows = LEDGER_ROWS.map(function (row) {
+    const v = s[row.key];
+    if (!v || typeof v !== "object") return "";
+    const n = num(v.n);
+    const out = v.by_outcome || {};
+    const ext = out.extracted || {}, died = out.died || {};
+    const best = v.best && typeof v.best === "object" ? v.best : null;
+    const bestWhen = best ? parseIso(best.start) : null;
+    return (
+      '<tr class="' + (row.minor ? "minor" : "") + (row.money ? " money-row" : "") + '">' +
+      '<th scope="row"' + (row.tip ? ' title="' + escapeHtml(row.tip) + '"' : "") + ">" + escapeHtml(row.label) + "</th>" +
+      '<td class="num lead">' + (n ? ledgerValue(v.per_match, row) : '<span class="muted-dash">—</span>') + "</td>" +
+      '<td class="num">' + (n ? ledgerValue(v.per_hour, row) : '<span class="muted-dash">—</span>') + "</td>" +
+      '<td class="num ext" title="' + escapeHtml("Mean over " + num(ext.n) + " extractions") + '">' +
+      ledgerValue(ext.n ? ext.per_match : null, row) + '<span class="ledger-n">' + num(ext.n) + "</span></td>" +
+      '<td class="num died" title="' + escapeHtml("Mean over " + num(died.n) + " deaths") + '">' +
+      ledgerValue(died.n ? died.per_match : null, row) + '<span class="ledger-n">' + num(died.n) + "</span></td>" +
+      '<td class="num">' + (n ? ledgerValue(v.total, row) : '<span class="muted-dash">—</span>') + "</td>" +
+      '<td class="ledger-best">' +
+      (best
+        ? '<span class="num">' + ledgerValue(best.value, row) + '</span><span class="ledger-where">' +
+          escapeHtml(String(best.map_name || "") + (bestWhen ? ", " + formatDayLabel(bestWhen) : "")) + "</span>"
+        : '<span class="muted-dash">—</span>') +
+      "</td>" +
+      '<td class="ledger-cov">' + escapeHtml(n ? n + " " + plural(n, "match", "matches") + " " + sinceText(v.since) : "not read yet") +
+      "</td></tr>"
+    );
+  }).join("");
+  return (
+    '<section class="panel ledger-panel">' +
+    '<div class="panel-head"><h2>Earnings</h2><span class="chip">' +
+    escapeHtml("summary screens, " + read + " " + plural(read, "match", "matches") + " " + sinceText(model.coverage.summary_since)) +
+    "</span></div>" +
+    '<table class="ledger-table">' +
+    "<thead><tr><th></th>" +
+    '<th class="num" title="Mean per match that read this value">Per match</th>' +
+    '<th class="num" title="Total over the play time of those matches">Per hour</th>' +
+    '<th class="num" title="Mean per match you extracted from; the small figure is how many">Extracted</th>' +
+    '<th class="num" title="Mean per match you died in; the small figure is how many">Died</th>' +
+    '<th class="num">Total</th>' +
+    "<th>Best match</th>" +
+    "<th>Read in</th>" +
+    "</tr></thead><tbody>" + rows + "</tbody></table>" +
+    '<p class="ledger-foot">Each value counts only the matches whose summary screen showed it. ' +
+    "Means sharpen as more summaries come in.</p>" +
+    "</section>"
   );
 }
 
@@ -528,6 +654,15 @@ function nightLabel(key) {
   return DAYS_SHORT[d.getDay()] + " " + d.getDate() + " " + MONTHS_SHORT[d.getMonth()];
 }
 
+// viewBox ~= rendered width, so labels and dots keep their CSS size instead of scaling with the panel.
+// The Sessions panel spans the page (viewport minus page padding and panel insets); from 1000 px its
+// two trends share the row.
+function trendWidth() {
+  const viewport = document.documentElement.clientWidth || 1000;
+  const full = viewport - 76;
+  return Math.round(Math.max(380, Math.min(1800, viewport >= 1000 ? (full - 28) / 2 : full)));
+}
+
 function kdTrendSvg(sessions) {
   const pts = sessions.slice(-14).map(function (s) {
     return { label: nightLabel(s.night), kd: s.kd, kills: s.kills, deaths: s.deaths };
@@ -537,10 +672,7 @@ function kdTrendSvg(sessions) {
   });
   if (known.length < 2) return "";
   const top = Math.max(2, Math.ceil(Math.max.apply(null, known.map(function (p) { return p.kd; }).concat([1])) * 2) / 2);
-  // viewBox ~= rendered width, so labels and dots keep their CSS size instead of scaling with the panel
-  // (the Sessions panel spans the page: viewport minus page padding and panel insets)
-  const viewport = document.documentElement.clientWidth || 1000;
-  const W = Math.round(Math.max(420, Math.min(1800, viewport - 76)));
+  const W = trendWidth();
   const H = 156, L = 40, R = 58, T = 18, B = 30;
   const dx = pts.length > 1 ? (W - L - R) / (pts.length - 1) : 0;
   const px = function (i) { return L + i * dx; };
@@ -585,10 +717,67 @@ function kdTrendSvg(sessions) {
     escapeHtml(last.label) + "</text></svg>";
 }
 
+// Extraction rate per night: the line is the rolling rate over the last `window` finished matches
+// (one night alone is too few, see stats.EXTRACT_WINDOW); the faint ticks are each night's own rate.
+function extractTrendSvg(trend, window, overall) {
+  const pts = trend.slice(-30);
+  if (pts.length < 2) return "";
+  const W = trendWidth();
+  const H = 156, L = 40, R = 58, T = 18, B = 30;
+  const dx = (W - L - R) / (pts.length - 1);
+  const px = function (i) { return L + i * dx; };
+  const py = function (v) { return T + (1 - v / 100) * (H - T - B); };
+  const d = pts.map(function (p, i) {
+    return (i ? "L" : "M") + px(i).toFixed(1) + " " + py(p.rolling).toFixed(1);
+  }).join(" ");
+  const ticks = pts.map(function (p, i) {
+    const y = py(num(p.rate)).toFixed(1);
+    return '<line class="xtrend-night" x1="' + (px(i) - 3).toFixed(1) + '" x2="' + (px(i) + 3).toFixed(1) +
+      '" y1="' + y + '" y2="' + y + '"><title>' +
+      escapeHtml(nightLabel(p.night) + ": " + num(p.extracted) + " of " + num(p.n) + " extracted (" +
+        Math.round(num(p.rate)) + "%); last " + num(p.rolling_n) + " matches " + Math.round(p.rolling) + "%") +
+      "</title></line>";
+  }).join("");
+  const grid = [0, 50, 100].map(function (v) {
+    return '<line class="trend-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + py(v).toFixed(1) +
+      '" y2="' + py(v).toFixed(1) + '"></line>' +
+      '<text class="trend-axis-label" x="' + (L - 8) + '" y="' + (py(v) + 4).toFixed(1) + '" text-anchor="end">' +
+      v + "%</text>";
+  }).join("");
+  const last = pts[pts.length - 1];
+  const ref = overall === null ? "" :
+    '<line class="trend-ref" x1="' + L + '" x2="' + (W - R) + '" y1="' + py(overall).toFixed(1) + '" y2="' +
+    py(overall).toFixed(1) + '"><title>' + escapeHtml("All matches: " + Math.round(overall) + "%") + "</title></line>";
+  return '<svg class="trend-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' +
+    escapeHtml("Extraction rate over the last " + window + " finished matches, per night, last " + pts.length + " nights") + '">' +
+    grid + ref + ticks +
+    '<path class="xtrend-line" d="' + d + '"></path>' +
+    '<circle class="xtrend-dot" cx="' + px(pts.length - 1).toFixed(1) + '" cy="' + py(last.rolling).toFixed(1) + '" r="3.4"></circle>' +
+    '<text class="trend-last" x="' + (px(pts.length - 1) + 10).toFixed(1) + '" y="' + (py(last.rolling) + 4).toFixed(1) + '">' +
+    Math.round(last.rolling) + "%</text>" +
+    '<text class="trend-axis-label" x="' + L + '" y="' + (H - 6) + '">' + escapeHtml(nightLabel(pts[0].night)) + "</text>" +
+    '<text class="trend-axis-label" x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' +
+    escapeHtml(nightLabel(last.night)) + "</text></svg>";
+}
+
+function trendBlock(title, note, svg, tip) {
+  return '<figure class="trend-block"' + (tip ? ' title="' + escapeHtml(tip) + '"' : "") +
+    '><figcaption><span class="trend-title">' + escapeHtml(title) +
+    '</span><span class="trend-note">' + escapeHtml(note) + "</span></figcaption>" + svg + "</figure>";
+}
+
 function statsSessionsHtml(model) {
   const sessions = model.sessions;
   if (!sessions.length) return "";
-  const trend = kdTrendSvg(sessions);
+  const kdSvg = kdTrendSvg(sessions);
+  const overall = model.extracted + model.died ? (100 * model.extracted) / (model.extracted + model.died) : null;
+  const extSvg = extractTrendSvg(model.trend, model.extractWindow, overall);
+  const trend =
+    (kdSvg ? trendBlock("K/D per night", "clips " + sinceText(model.coverage.clips_since) + ", last 14 nights", kdSvg) : "") +
+    (extSvg ? trendBlock("Extraction rate", "last " + model.extractWindow + " matches, Game.log " +
+      sinceText(model.coverage.gamelog_since), extSvg,
+      "Line: share extracted over the last " + model.extractWindow + " finished matches at the end of each night. " +
+      "Short ticks: that night alone. Dashed: all matches.") : "");
   const rows = sessions
     .slice(-8)
     .reverse()
@@ -600,6 +789,13 @@ function statsSessionsHtml(model) {
         '<span class="session-matches">' + formatInt(s.matches) + " " + plural(s.matches, "match", "matches") + "</span>" +
         '<span class="session-time">' + escapeHtml(formatStatsMinutes(s.minutes)) + "</span>" +
         '<span class="session-maps">' + escapeHtml(maps || "—") + "</span>" +
+        (s.summaries
+          ? '<span class="session-money" title="' + escapeHtml("Hunt Dollars from " + s.summaries + " summary " +
+              plural(s.summaries, "screen") + " of " + s.matches) + '">$' + escapeHtml(formatInt(s.dollars)) + "</span>" +
+            '<span class="session-xp" title="' + escapeHtml("XP from " + s.summaries + " summary " +
+              plural(s.summaries, "screen") + " of " + s.matches) + '">' + escapeHtml(formatInt(s.xp)) + " XP</span>"
+          : '<span class="session-money muted-dash" title="No summary screens read this night">—</span>' +
+            '<span class="session-xp"></span>') +
         '<span class="session-ext" title="' + escapeHtml(formatInt(s.extracted) + " extracted, " + formatInt(s.died) + " died") + '">' +
         (s.extracted + s.died ? formatInt(s.extracted) + " extracted" : "—") + "</span>" +
         '<span class="session-kd">' + (s.kd === null ? "—" : s.kd.toFixed(2)) + "</span>" +
@@ -612,7 +808,7 @@ function statsSessionsHtml(model) {
     .join("");
   return (
     '<section class="panel sessions-panel">' +
-    '<div class="panel-head"><h2>Sessions</h2><span class="chip">K/D per night, 06:00 to 06:00</span></div>' +
+    '<div class="panel-head"><h2>Sessions</h2><span class="chip">per night, 06:00 to 06:00</span></div>' +
     (trend ? '<div class="session-trend">' + trend + "</div>" : "") +
     '<ol class="session-list">' + rows + "</ol></section>"
   );
@@ -697,6 +893,11 @@ function matchRowHtml(match, cutoff) {
     "</div>" +
     summaryCell(typeof read.xp_total === "number" ? read.xp_total : read.xp, "xp", formatInt) +
     summaryCell(read.dollars, "dollars", function (v) { return "$" + formatInt(v); }) +
+    summaryCell(read.bounty, "bounty", formatInt) +
+    summaryCell(read.monsters, "monsters", formatInt) +
+    summaryCell(read.blood_bonds, "bonds" + (read.blood_bonds > 0 ? " got" : ""), formatInt) +
+    summaryCell(read.battle_pass, "event", formatInt) +
+    summaryCell(read.judgment_marks, "marks", formatInt) +
     '<div class="match-clips">' +
     (noClip
       ? '<span class="no-clip-tag">no clip data</span>'
@@ -728,6 +929,11 @@ function statsMatchesHtml(model) {
     '<span class="num">Kills</span><span class="num">Deaths</span>' +
     '<span class="num" title="XP earned (hunter and bloodline), from the summary screen">XP</span>' +
     '<span class="num" title="Hunt Dollars, from the summary screen">Dollars</span>' +
+    '<span class="num" title="Bounty, from the summary screen">Bounty</span>' +
+    '<span class="num" title="Monsters killed, from the summary screen">Monsters</span>' +
+    '<span class="num" title="Blood Bonds, from the summary screen">Bonds</span>' +
+    '<span class="num" title="Battle pass or event points, from the summary screen">Event</span>' +
+    '<span class="num" title="Judgment Marks, from the summary screen">Marks</span>' +
     "<span>Clips</span>" +
     "</div>" +
     '<div class="match-list">' +
@@ -753,9 +959,6 @@ function statsPageHtml(model) {
   const warning = polls.statsFail
     ? '<span class="stats-warning">Refresh failed — showing the last loaded stats</span>'
     : "";
-  const cutoffChip = model.cutoff
-    ? '<span class="chip">Clip data since ' + escapeHtml(model.cutoffLabel) + "</span>"
-    : "";
   const note =
     model.note && String(model.note).trim()
       ? String(model.note).trim()
@@ -777,7 +980,7 @@ function statsPageHtml(model) {
     statsTilesHtml(model) +
     "</div>" +
     '<div class="stats-note">' +
-    cutoffChip +
+    statsSourcesHtml(model) +
     "<p>" +
     escapeHtml(note) +
     "</p></div>" +
@@ -785,6 +988,7 @@ function statsPageHtml(model) {
     statsMapHtml(model) +
     statsChartHtml(model) +
     "</div>" +
+    statsLedgerHtml(model) +
     statsSessionsHtml(model) +
     statsMatchesHtml(model)
   );
