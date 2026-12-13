@@ -184,6 +184,8 @@ screen carries them), so the summary page is read from a screenshot.
     pass read "+2", "+4", "+7" or "+9" in them, at any scale, thresholded, cropped and enlarged
     4x, or repeated three times on a line. The battle pass points (orange, peak 204) read
     fine. On three more summaries (no Blood Bonds in any) OCR also once dropped "+775" (XP).
+    The first summary with Blood Bonds ("+2", an extraction) read 2, with every other value
+    right; the log doesn't say whether OCR or the shape reader found it.
   - So a rewards row value OCR missed is read by shape (`summary.shape_value`): the "+", then
     the run of 15 px glyphs after it (the next slot's icon is 31 px tall), thresholded at 55% of
     the brightest pixel near the "+". Each glyph is classified by `bitmap.digit`: the holes tell

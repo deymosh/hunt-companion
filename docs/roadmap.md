@@ -23,10 +23,10 @@ The work, in order. Each item names what it needs and the rule it must keep.
 
 ## Later
 
-- Summary on more screens: ultrawide, 16:10, 720p and an English client, the shape reader on
-  a native 900p or 720p screen, and Blood Bonds by shape. The app is built for 1080p and a
-  Spanish client; this waits until someone provides samples or the screen changes, and Blood
-  Bonds wait for a summary that has them.
+- Summary on more screens: ultrawide, 16:10, 720p and an English client, and the shape reader
+  on a native 900p or 720p screen. The app is built for 1080p and a Spanish client; this waits
+  until someone provides samples or the screen changes. Blood Bonds read right on the first
+  summary that had them.
 - Cut segments on the beat (the music already starts on one).
 - Train the fine-tuned voice separator for real (`scripts\setup.ps1 -Gpu`, more replays),
   if item 4 keeps it.
