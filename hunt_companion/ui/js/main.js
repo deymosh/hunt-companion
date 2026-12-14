@@ -43,7 +43,7 @@ function init() {
   document.addEventListener("pointercancel", onStripUp);
 
   window.addEventListener("beforeunload", function (e) {
-    if (state.configSaved === "dirty") e.preventDefault();
+    if (configUnsaved()) e.preventDefault();
   });
 
   // the tray notification ("Short ready") calls this to open that fight

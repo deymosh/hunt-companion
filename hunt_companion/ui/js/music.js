@@ -77,6 +77,14 @@ function renderMusic() {
       '<span class="music-meta">' + escapeHtml(formatBytes(t.size)) + "</span></div>"
     );
   }).join("");
+  // the player outlives a re-render (a refresh, the pack poll), so a playing track keeps playing
+  let audio = document.getElementById("musicAudio");
+  if (audio) audio.remove();
+  else {
+    audio = document.createElement("audio");
+    audio.id = "musicAudio";
+    audio.preload = "none";
+  }
   els.musicView.innerHTML =
     head +
     '<section class="panel"><div class="panel-head"><h2>Library</h2><span class="chip">' + tracks.length + " " +
@@ -85,8 +93,8 @@ function renderMusic() {
       ? '<p class="music-note">CC BY tracks need a credit line in the video description. ' +
         "A Short that uses one shows a Copy credit button.</p>"
       : "") +
-    "</section>" +
-    '<audio id="musicAudio" preload="none"></audio>';
+    "</section>";
+  els.musicView.appendChild(audio);
 }
 
 async function startMusicPack() {

@@ -3,13 +3,18 @@
 
 /* ---------- settings ---------- */
 
+// The draft holds edits that aren't on disk: changed, or a save that failed
+function configUnsaved() {
+  return state.configSaved === "dirty" || state.configSaved === "error";
+}
+
 async function loadSettings() {
   if (!state.config) els.settingsView.innerHTML = pageSkeleton("Settings");
   try {
     const data = await requestJson("/api/config");
     state.config = data.config;
     state.configChoices = data.choices || {};
-    if (state.configSaved !== "dirty") state.configDraft = JSON.parse(JSON.stringify(data.config));
+    if (!configUnsaved()) state.configDraft = JSON.parse(JSON.stringify(data.config));
   } catch (_) {
     if (!state.config) {
       els.settingsView.innerHTML =
@@ -125,8 +130,8 @@ function renderSettings() {
     escapeHtml(state.status && state.status.paths && state.status.paths.config ? state.status.paths.config : "config.json") +
     ". The watcher picks up changes within a few seconds; new renders use them right away.</p></div>" +
     '<div class="page-actions"><span class="save-state ' + state.configSaved + '" id="saveState">' + saveText + "</span>" +
-    '<button type="button" class="btn btn-ghost btn-sm" data-action="settings-reset"' + (state.configSaved === "dirty" ? "" : " disabled") + ">Discard</button>" +
-    '<button type="button" class="btn btn-primary btn-sm" data-action="settings-save"' + (state.configSaved === "dirty" ? "" : " disabled") + ">Save changes</button></div></div>" +
+    '<button type="button" class="btn btn-ghost btn-sm" data-action="settings-reset"' + (configUnsaved() ? "" : " disabled") + ">Discard</button>" +
+    '<button type="button" class="btn btn-primary btn-sm" data-action="settings-save"' + (configUnsaved() ? "" : " disabled") + ">Save changes</button></div></div>" +
     '<div class="settings-grid">' +
     '<section class="panel settings-panel"><div class="panel-head"><h2>Shorts</h2><p>Defaults for new renders</p></div>' +
     settingRow("Layout", "Follow and Square crop the centre, so hunters look 1.8× bigger than in Fit. Follow pans that crop towards fighters when they run wide.", '<div class="layout-picker" role="radiogroup" aria-label="Default layout">' + layoutTiles + "</div>", true) +
@@ -230,7 +235,7 @@ function syncSaveState() {
   const text = { saved: "All changes saved", dirty: "Unsaved changes", saving: "Saving…", error: "Could not save" }[state.configSaved];
   el.textContent = text;
   el.className = "save-state " + state.configSaved;
-  const dirty = state.configSaved === "dirty" || state.configSaved === "error";
+  const dirty = configUnsaved();
   Array.prototype.forEach.call(els.settingsView.querySelectorAll('[data-action="settings-save"],[data-action="settings-reset"]'), function (b) {
     b.disabled = !dirty;
   });

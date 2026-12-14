@@ -687,6 +687,7 @@ function handleMatchesKey(event) {
     return true;
   }
   if (key === " ") {
+    if (isButtonTarget(event.target)) return false;
     if (v) (v.paused ? v.play().catch(function () {}) : v.pause());
     return true;
   }

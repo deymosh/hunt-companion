@@ -967,7 +967,7 @@ class App:
                 return 409, {"error": f"already rendering {self.job['group']}"}
             self.job = {"id": uuid.uuid4().hex[:8], "group": gid or f"recording {recording}", "state": "running",
                         "log": [], "started": datetime.now().isoformat(timespec="seconds"), "ended": None,
-                        "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording}
+                        "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording, "layout": layout}
         cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.dirs.base_args(),
                "--layout", layout, "--music-vol", f"{max(0.0, min(1.0, music_vol)):.2f}", "--audio", audio]
         if recording:
