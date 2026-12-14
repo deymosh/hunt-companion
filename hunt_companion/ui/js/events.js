@@ -368,6 +368,11 @@ function isMediaTarget(target) {
   );
 }
 
+// Space on a focused button presses it, so the player shortcuts leave it alone
+function isButtonTarget(target) {
+  return !!(target && target.closest && target.closest("button, [role='button']"));
+}
+
 function overlayOpen() {
   return !els.help.hidden || !els.confirm.hidden;
 }
@@ -396,6 +401,13 @@ function hotkeySpec(event) {
 function handleKeydown(event) {
   if (event.defaultPrevented) return;
 
+  // capture only while its button has the focus: a click elsewhere (an input, another tab)
+  // ends it, so Ctrl+C in a field never becomes the summary hotkey
+  if (state.hotkeyCapture && !(event.target && event.target.closest &&
+      event.target.closest('[data-action="capture-hotkey"]'))) {
+    state.hotkeyCapture = false;
+    if (state.view === "settings") renderSettings();
+  }
   if (state.hotkeyCapture) {
     if (["Control", "Alt", "Shift", "Meta"].indexOf(event.key) >= 0) return;
     event.preventDefault();
@@ -435,6 +447,8 @@ function handleKeydown(event) {
       renderSidebar();
     } else if (event.target === els.search) {
       els.search.blur();
+    } else if (!isTypingTarget(event.target) && handleMatchesKey(event)) {
+      event.preventDefault(); // clears the selected mark on the match timeline
     }
     return;
   }
@@ -557,7 +571,7 @@ function handleKeydown(event) {
   }
 
   if (event.key === " " || event.code === "Space") {
-    if (isMediaTarget(event.target)) return;
+    if (isMediaTarget(event.target) || isButtonTarget(event.target)) return;
     const video = document.getElementById("sourceVideo");
     if (!video) return;
     event.preventDefault();

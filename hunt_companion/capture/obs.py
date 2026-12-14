@@ -83,7 +83,12 @@ def process_running(exe: str) -> bool:
 
 
 def ws_settings() -> dict:
-    return json.loads(WS_CFG.read_text(encoding="utf-8")) if WS_CFG.exists() else {}
+    """obs-websocket's config.json ({} when it is missing, unreadable or not a JSON object)."""
+    try:
+        cfg = json.loads(WS_CFG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
 
 
 def connect(timeout: float = 3.0):

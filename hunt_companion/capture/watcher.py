@@ -40,11 +40,13 @@ from hunt_companion import appdirs, gamelog, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
 from hunt_companion.shorts import FFMPEG, NAME_RE, NOWIN
+from hunt_companion.shorts.clips import name_is_kill
 
 NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
 NV_MCP = "http://127.0.0.1:13508/mcp"
 POLL = 0.5             # s between folder scans
 GAME_POLL = 5.0        # s between HuntGame.exe checks
+ERROR_LOG_EVERY = 60.0 # s: a poll step that keeps failing logs once a minute, not every POLL
 STABLE = 3.0           # NVIDIA file must keep the same size this long before it is copied
 SHARE_WINDOW = 3.0     # clips detected this close together share one OBS replay (e.g. kill + death)
 SAVE_TIMEOUT = 30.0
@@ -238,6 +240,7 @@ class Watcher:
         self.kd = {"kills": 0, "deaths": 0, "session_kills": 0, "session_deaths": 0}
         self.death_times: list[datetime] = []  # this match's death screens (for the live counter)
         self.counter_shown = False
+        self.step_errors: dict[str, float] = {}  # poll step -> when its failure was last logged
         self.reload_config()
 
     # ---- settings (config.json, CLI flags win) --------------------------------------------------
@@ -493,7 +496,7 @@ class Watcher:
                     self.remove_original(p)
                 continue
             log.info("new clip: %s", p.name)
-            self.count_clip(clip_time(p.name))
+            self.count_clip(p.name)
             self.last_activity = time.time()
             self.request_save(p.stem)
             self.copies.append(Copy(p))
@@ -562,7 +565,9 @@ class Watcher:
             elif kind == "summary":
                 lag = (datetime.now() - t).total_seconds()
                 log.info("summary screen (seen %.1f s after Game.log's line)", lag)
-                if self.sum_cfg["mode"] == "auto":
+                if self.summary_done():
+                    log.info("summary: already read for this match")
+                elif self.sum_cfg["mode"] == "auto":
                     if self.watch is None:
                         self.watch = {"next": time.time(), "until": time.time() + SUMMARY_WAIT, "frames": []}
                 elif self.sum_cfg["hotkey"]:
@@ -578,8 +583,9 @@ class Watcher:
     def sync_hotkey(self):
         """Hold the summary hotkey only while Hunt runs and no match is being played."""
         key = self.sum_cfg["hotkey"]
-        if key and self.game_on and self.in_match is None and self.live:
-            # started while Hunt runs: the live log reads the existing file silently, so ask it once
+        if self.game_on and self.in_match is None and self.live:
+            # started while Hunt runs: the live log reads the existing file silently, so ask it once.
+            # Independent of the hotkey: without one the counter still needs the match state.
             ms = gamelog.parse_file(self.live.path)
             self.in_match = bool(ms) and ms[-1].end is None
             if self.in_match:
@@ -620,6 +626,13 @@ class Watcher:
                 return
         if now >= w["until"]:
             self.finish_watch(f"not drawn after {SUMMARY_WAIT:.0f} s")
+
+    def summary_done(self) -> bool:
+        """The match on the summary screen already has its core values saved (summary.complete)."""
+        if not self.live:
+            return False
+        match = summary.pick_match(datetime.now(), gamelog.parse_file(self.live.path))
+        return match is not None and summary.complete(summary.load(self.a.dirs.data).get(match.id))
 
     def finish_watch(self, why: str | None):
         frames = self.watch["frames"] if self.watch else []
@@ -727,11 +740,16 @@ class Watcher:
         elif alive and self.counter_shown and not self.ov_cfg["counter"]:
             self.send({"counter": None})  # switched off in Settings
 
-    def count_clip(self, t: datetime):
-        """A new NVIDIA clip during a match: a kill, or a death when a death screen opened with it."""
+    def count_clip(self, name: str):
+        """A new NVIDIA clip during a match: a death when it claims a death screen that opened with
+        it (one screen, one death, so both clips of a trade don't count as deaths), else a kill."""
         if not self.in_match and not (self.match_ended and time.time() - self.match_ended < 30):
             return
-        death = gamelog.is_death_clip(t, self.death_times)
+        m = NAME_RE.search(name)
+        j = gamelog.claim_death_screen(clip_time(name), int(m[7]), name_is_kill(m[8]), self.death_times)
+        death = j is not None
+        if death:
+            del self.death_times[j]
         for k in (("deaths", "session_deaths") if death else ("kills", "session_kills")):
             self.kd[k] += 1
         self.send_counter()
@@ -766,7 +784,7 @@ class Watcher:
         try:
             ov.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
             ov.stdin.flush()
-        except OSError:
+        except (OSError, ValueError):  # ValueError: close_overlay closed stdin first
             self.overlay = None
 
     # ---- rendering -----------------------------------------------------------------------------
@@ -821,43 +839,62 @@ class Watcher:
         except Exception:
             log.exception("render failed")
 
+    # ---- poll loop -------------------------------------------------------------------------------
+    def run_step(self, step: str, fn, *args):
+        """Run one step of the poll loop. An exception is logged (once a minute per step) and the
+        loop keeps going, so a replay OBS still holds or a malformed config can't end the watcher."""
+        try:
+            return fn(*args)
+        except Exception as e:
+            self.step_failed(step, e)
+            return None
+
+    def step_failed(self, step: str, e: Exception) -> None:
+        now = time.time()
+        if now - self.step_errors.get(step, 0.0) < ERROR_LOG_EVERY:
+            return
+        self.step_errors[step] = now
+        log.error("%s: %s", step, e, exc_info=True)
+
     def run(self):
         log.info("watching %s", self.a.watch_dir)
         log.info("output    %s (app files in %s)", self.a.dirs.media, self.a.dirs.app)
-        self.scan(initial=True)
+        self.run_step("backfill scan", self.scan, True)
         last_game = 0.0
         while True:
             now = time.time()
             # while Hunt runs, Game.log is read every POLL: the summary screen may only stay open
             # for a few seconds (4 s measured), and reading the new bytes costs a stat and a read
             if self.game_on or now - last_game >= GAME_POLL:
-                try:
-                    self.poll_log()
-                except Exception as e:  # never let log parsing stop capture
-                    log.warning("Game.log: %s", e)
+                self.run_step("Game.log", self.poll_log)
             if now - last_game >= GAME_POLL:
                 last_game = now
-                self.reload_config()
-                on = self.a.assume_game or oc.process_running(oc.HUNT_EXE)
-                if on and not self.game_on:
-                    self.game_on = True
-                    self.game_started()
-                elif not on and self.game_on:
-                    self.game_on = False
-                    self.game_stopped()
-                self.sync_overlay()
-                self.sync_hotkey()
+                self.run_step("settings", self.reload_config)
+                try:
+                    on = self.a.assume_game or oc.process_running(oc.HUNT_EXE)
+                except Exception as e:
+                    self.step_failed("Hunt process", e)
+                    on = None
+                if on is not None:
+                    if on and not self.game_on:
+                        self.game_on = True
+                        self.run_step("Hunt start", self.game_started)
+                    elif not on and self.game_on:
+                        self.game_on = False
+                        self.run_step("Hunt stop", self.game_stopped)
+                self.run_step("overlay", self.sync_overlay)
+                self.run_step("hotkey", self.sync_hotkey)
             if self.key_pressed.is_set():
                 self.key_pressed.clear()
-                self.on_summary_key()
+                self.run_step("summary key", self.on_summary_key)
             if self.watch and now >= self.watch["next"]:
-                self.step_watch(now)
+                self.run_step("summary", self.step_watch, now)
             if self.rec_stop_at and now >= self.rec_stop_at:
-                self.stop_recording("match ended")
-            self.scan()
-            self.poll_saves()
-            self.poll_copies()
-            if self.maybe_render() and self.a.exit_after_render:
+                self.run_step("recording", self.stop_recording, "match ended")
+            self.run_step("scan", self.scan)
+            self.run_step("OBS saves", self.poll_saves)
+            self.run_step("copies", self.poll_copies)
+            if self.run_step("render", self.maybe_render) and self.a.exit_after_render:
                 self.render_thread.join()
                 return
             time.sleep(POLL)

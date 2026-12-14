@@ -281,12 +281,46 @@ def test_clip_from_name_falls_back_to_the_name():
     assert hs.clip_from_name(Path("notes.txt")) is None
 
 
-def test_is_death_clip():
+def test_death_clips_trade_death_then_kill_a_second_later():
+    # death at the screen, then a kill one second later: the nearer clip is the death
+    out = gamelog.death_clips([(_t(12, 29), 212), (_t(12, 30), 213)], [_match([(12, 29)])])
+    assert out == [True, False]
+
+
+def test_death_clips_trade_name_breaks_the_tie():
+    events = [(_t(12, 30), 73), (_t(12, 30), 74)]
+    out = gamelog.death_clips(events, [_match([(12, 30)])], says_kill=[False, True])
+    assert out == [True, False]
+
+
+def test_mark_deaths_trade_follows_the_spanish_names():
+    from hunt_companion import shorts as hs
+    names = ["Hunt  Showdown 2026.12.08 - 21.12.30.73.Has muerto.DVR.mp4",
+             "Hunt  Showdown 2026.12.08 - 21.12.30.74.Has matado a un cazador.DVR.mp4"]
+    clips = [hs.clip_from_name(Path(n)) for n in names]
+    hs.mark_deaths(clips, [_match([(12, 30)])])
+    assert [c.kill for c in clips] == [False, True]
+
+
+def test_claim_death_screen():
     t = datetime(2026, 12, 10, 21, 0, 0)
     deaths = [datetime(2026, 12, 10, 21, 0, 0, 500000)]
-    assert gamelog.is_death_clip(t, deaths)                                   # screen 0.5 s after the name
-    assert not gamelog.is_death_clip(datetime(2026, 12, 10, 20, 59, 50), deaths)  # a kill 10 s earlier
-    assert not gamelog.is_death_clip(t, [])
+    assert gamelog.claim_death_screen(t, 1, False, deaths) == 0                 # screen 0.5 s after the name
+    assert gamelog.claim_death_screen(datetime(2026, 12, 10, 20, 59, 50), 1, False, deaths) is None  # 10 s off
+    assert gamelog.claim_death_screen(t, 1, False, []) is None
+    assert gamelog.claim_death_screen(t, 1, True, deaths) is None              # the name says kill
+
+
+def test_live_counter_counts_one_death_per_screen():
+    # the overlay counter removes a claimed screen: a trade counts one death and one kill
+    screens = [datetime(2026, 12, 10, 21, 0, 0)]
+    kinds = []
+    for t, idx in ((datetime(2026, 12, 10, 21, 0, 0), 212), (datetime(2026, 12, 10, 21, 0, 1), 213)):
+        j = gamelog.claim_death_screen(t, idx, False, screens)
+        kinds.append("death" if j is not None else "kill")
+        if j is not None:
+            del screens[j]
+    assert kinds == ["death", "kill"]
 
 
 def test_window_type_from_game_cfg():
@@ -295,3 +329,28 @@ def test_window_type_from_game_cfg():
     assert gamelog.window_type(cfg.replace("= 3", "= 2")) == 2
     assert gamelog.WINDOW_TYPES[2] == "Fullscreen borderless"
     assert gamelog.window_type("r_Width = 1920\n") is None
+
+
+def test_clock_rolls_over_after_a_long_idle_stretch():
+    c = gamelog.Clock("Log Started at Tue Dec 08 07:00:00 2026 (UTC+1)")  # 06:00 UTC
+    assert c.local(0, 0, 0) == datetime(2026, 12, 9, 1, 0, 0)               # 18 h later: the next day
+    assert c.local(0, 0, 1) == datetime(2026, 12, 9, 1, 0, 1)
+
+
+def test_clock_keeps_the_day_for_lines_seconds_out_of_order():
+    c = gamelog.Clock("Log Started at Tue Dec 08 21:00:00 2026 (UTC+1)")
+    assert c.local(20, 0, 5) == datetime(2026, 12, 8, 21, 0, 5)
+    assert c.local(20, 0, 3) == datetime(2026, 12, 8, 21, 0, 3)
+
+
+def test_clock_reads_a_half_hour_offset():
+    c = gamelog.Clock("Log Started at Tue Dec 08 21:30:00 2026 (UTC+5:30)")
+    assert c.local(16, 0, 0) == datetime(2026, 12, 8, 21, 30, 0)
+
+
+def test_richer_prefers_the_parse_that_saw_the_end():
+    done = gamelog.Match(datetime(2026, 12, 8, 21, 0), "cemetery", end=datetime(2026, 12, 8, 21, 30))
+    snapshot = gamelog.Match(datetime(2026, 12, 8, 21, 0), "cemetery", end=None)
+    assert gamelog._richer(done, snapshot)
+    assert not gamelog._richer(snapshot, done)
+    assert not gamelog._richer(done, done)  # a tie keeps the first parse (Game.log, then backups)

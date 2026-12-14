@@ -61,7 +61,11 @@ def read_json(p: Path) -> dict:
 
 def store(base: Path, src: Path, rid: str, start: datetime, map_id: str | None, log_start: datetime | None,
           encoder: str, quality: str) -> Path:
-    """Move a finished OBS recording into raw/matches and write its .rec.json."""
+    """Move a finished OBS recording into raw/matches and write its .rec.json.
+
+    A second recording for the same match (OBS restarted) becomes another part of the same
+    recording, starting at its wall time on the first recording's timeline, so marks and playback
+    keep one timeline and the meta keeps every file."""
     d = rec_dir(base)
     d.mkdir(parents=True, exist_ok=True)
     dst = d / f"{rid}.rec.mkv"
@@ -73,10 +77,16 @@ def store(base: Path, src: Path, rid: str, start: datetime, map_id: str | None, 
         dur = hs.probe_duration(dst)
     except Exception:
         dur = 0.0
-    write_json(meta_path(base, rid), {"id": rid, "start": start.isoformat(timespec="milliseconds"), "map": map_id,
-                                      "log_start": log_start.isoformat() if log_start else None,
-                                      "parts": [{"file": dst.name, "t0": 0.0, "dur": round(dur, 3)}],
-                                      "encoder": encoder, "quality": quality, "trimmed": False})
+    part = {"file": dst.name, "t0": 0.0, "dur": round(dur, 3)}
+    meta = read_json(meta_path(base, rid))
+    try:
+        part["t0"] = round((start - datetime.fromisoformat(meta["start"])).total_seconds(), 4)
+        meta["parts"].append(part)
+    except (AttributeError, KeyError, TypeError, ValueError):  # no usable meta yet: start a new one
+        meta = {"id": rid, "start": start.isoformat(timespec="milliseconds"), "map": map_id,
+                "log_start": log_start.isoformat() if log_start else None,
+                "parts": [part], "encoder": encoder, "quality": quality, "trimmed": False}
+    write_json(meta_path(base, rid), meta)
     return dst
 
 
@@ -192,7 +202,11 @@ def apply_rules(base: Path, cfg: dict) -> None:
                 delete(base, rec, f"no marks after {cfg['keep_days']:.0f} days")
                 continue
         elif cfg["keep_after_cut"] == "fights" and not pending_marks(base, rec):
-            trim_to_fights(base, rec)
+            if trim_to_fights(base, rec):
+                try:  # the meta lists the cut parts now; this object points at the deleted full file
+                    rec = next(r for r in hs.load_recordings(base / "raw") if r.id == rec.id)
+                except Exception as e:
+                    log.warning("recordings: could not reload %s after trimming: %s", rec.id, e)
         keep.append(rec)
     total = sum(size_of(r) for r in keep)
     cap = cfg["max_gb"] * 1e9

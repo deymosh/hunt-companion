@@ -101,11 +101,18 @@ def clip_from_name(p: Path) -> Clip | None:
     y, mo, d, h, mi, s, idx, ev = m.groups()
     return Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx), name_is_kill(ev))
 
+def name_says_kill(p: Path) -> bool:
+    """The clip's file name reads as a kill (name_is_kill), a hint for trades in mark_deaths."""
+    m = NAME_RE.search(p.name)
+    return bool(m) and name_is_kill(m[8])
+
 def mark_deaths(clips: list[Clip], matches: list) -> None:
     """Set kill/death from Game.log's death screens wherever a finished match covers the clip, so it
-    doesn't depend on the language of the clip name (gamelog.death_clips)."""
+    doesn't depend on the language of the clip name (gamelog.death_clips). The name only breaks a
+    trade, when one death screen has several clips near it."""
     nv = [c for c in clips if not c.is_mark]
-    for c, death in zip(nv, gamelog.death_clips([(c.time, c.idx) for c in nv], matches)):
+    hint = [name_says_kill(c.path) for c in nv]
+    for c, death in zip(nv, gamelog.death_clips([(c.time, c.idx) for c in nv], matches, hint)):
         if death is not None:
             c.kill = not death
 
@@ -116,7 +123,11 @@ def load_clips(raw: Path, matches: list | None = None) -> list[Clip]:
         if c is None:
             print(f"  skip (unrecognised name): {p.name}")
             continue
-        c.dur = probe_duration(p)
+        try:
+            c.dur = probe_duration(p)
+        except (OSError, RuntimeError, ValueError, KeyError) as e:
+            print(f"  skip (unreadable: {e}): {p.name}")
+            continue
         obs = raw / "obs" / f"{p.stem}.obs.mkv"
         c.obs = obs if obs.exists() else None
         clips.append(c)

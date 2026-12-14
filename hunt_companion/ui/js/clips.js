@@ -1185,7 +1185,8 @@ function renderJobArea() {
 }
 
 function jobProgress(job) {
-  const order = ["prepare", "render"];
+  // the follow layout tracks the action between aligning and encoding
+  const order = job.layout === "follow" ? ["prepare", "follow", "render"] : ["prepare", "render"];
   let cur = job.stage === "scan" || job.stage === "start" ? "prepare" : job.stage;
   const finished = job.state !== "running";
   if (cur === "short" || cur === "done") cur = "render";

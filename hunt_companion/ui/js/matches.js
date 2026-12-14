@@ -257,7 +257,7 @@ function recVideo() {
 function recNow() {
   const v = recVideo();
   const d = recState.detail;
-  if (!v || !d) return 0;
+  if (!v || !d || !d.parts.length) return 0;
   return d.parts[recState.part].t0 + (v.currentTime || 0);
 }
 
@@ -295,7 +295,7 @@ function syncPlayBtn() {
 function seekRec(t, play) {
   const v = recVideo();
   const d = recState.detail;
-  if (!v || !d) return;
+  if (!v || !d || !d.parts.length) return;
   t = Math.max(0, Math.min(d.duration, t));
   const i = recPartAt(t);
   const local = Math.max(0, t - d.parts[i].t0);
@@ -495,7 +495,7 @@ function onStripMove(event) {
   }
   const m = recState.detail.marks[drag.i];
   if (!m) return;
-  m.t = Math.round(Math.max(0, Math.min(recState.detail.duration, t)) * 100) / 100;
+  m.t = markTime(t);
   drag.moved = true;
   drawLens(recState.lensAt);
 }
@@ -528,10 +528,16 @@ function sortMarks(keep) {
   recState.selMark = keep ? d.marks.indexOf(keep) : -1;
 }
 
+// A mark's time on the recording, clamped and rounded down to 0.01 s: rounding up past the
+// recording's end would make the server refuse every mark of the recording.
+function markTime(t) {
+  return Math.floor(Math.max(0, Math.min(recState.detail.duration, t)) * 100) / 100;
+}
+
 function addMark(kind, t) {
   const d = recState.detail;
   if (!d || d.error) return;
-  t = Math.round((t != null ? t : recNow()) * 100) / 100;
+  t = markTime(t != null ? t : recNow());
   const dup = d.marks.find(function (m) { return m.kind === kind && Math.abs(m.t - t) < 1; });
   if (dup) {
     toast("There's already a " + kind + " mark here.");
@@ -681,6 +687,7 @@ function handleMatchesKey(event) {
     return true;
   }
   if (key === " ") {
+    if (isButtonTarget(event.target)) return false;
     if (v) (v.paused ? v.play().catch(function () {}) : v.pause());
     return true;
   }

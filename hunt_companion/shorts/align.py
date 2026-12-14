@@ -87,10 +87,13 @@ def obs_offset(c: Clip, sr: int = 4000) -> tuple[float, float, float, np.ndarray
 def obs_game_track(c: Clip, out: Path, sr: int = 4000) -> str | None:
     """Write the OBS game-only track (track 1) aligned to NVIDIA clip `c`. Returns None on success,
     else the reason it can't be trusted (the caller then falls back to the original mix)."""
-    n = audio_streams(c.obs)
-    if n < 1:
-        return "OBS replay has no audio"
-    off, rho, cover, track = obs_offset(c, sr)
+    try:
+        n = audio_streams(c.obs)
+        if n < 1:
+            return "OBS replay has no audio"
+        off, rho, cover, track = obs_offset(c, sr)
+    except (RuntimeError, subprocess.CalledProcessError, OSError) as e:
+        return f"OBS replay unreadable for #{c.idx:02d} ({e})"
     if cover < OBS_MIN_COVER:
         return f"OBS replay covers only {cover:.0%} of the clip"
     if rho < OBS_MIN_CORR:

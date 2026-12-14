@@ -118,10 +118,12 @@ def main() -> None:
     for g in groups:
         if g not in todo:
             print(f"= {g.name}: exists, skipping")
-    for gi, g in enumerate(todo):
+
+    def render_group(gi: int, g, n_total: int):
+        """One fight from its timeline to a render plan, or None when it is skipped before rendering."""
         out = shorts / f"{g.name}.mp4"
         if not args.dry_run:
-            progress("prepare", group=g.name, i=gi, n=len(todo))
+            progress("prepare", group=g.name, i=gi, n=n_total)
         name = g.fixed_name = g.name  # frozen: dropping unusable marks below must not rename the Short
         if attach_recording(g, recordings, args.pre_roll, args.post_roll):
             build_rec_timeline(g, args.pre_roll, args.post_roll)
@@ -129,7 +131,7 @@ def main() -> None:
             g.clips = [c for c in g.clips if not c.is_mark]  # a mark needs its recording
             if not g.clips:
                 print(f"- {name}: its recording is gone, skipped")
-                continue
+                return None
             build_timeline(g)
         ids = "+".join(f"#{c.idx:02d}{'K' if c.kill else 'D'}" for c in g.clips)
         src = f" from recording {g.rec.id}" if g.rec else ""
@@ -138,14 +140,14 @@ def main() -> None:
         merged = (gdir / "merged").with_suffix(".mkv")
         print(f"- {name} [{ids}]{src} offsets={[round(o, 2) for o in g.offsets]}")
         if args.dry_run:
-            continue
+            return None
         game_wavs = None
         clean = False
         why = ""
         if g.rec:  # one file, game track 1 built in: no replay alignment
             clean = render_rec_merged(g, merged)
             if not clean:
-                why = "the recording's track 1 is silent (Hunt audio capture not hooked?)"
+                why = "the recording has no separate game track (missing or silent track 1)"
         elif args.audio == "auto":
             missing = [c for c in g.clips if not c.obs]
             if missing:
@@ -163,7 +165,7 @@ def main() -> None:
         if source is None:
             print("    skipped: music only, but the music folder is empty")
             progress("skipped", group=name, reason="no music")
-            continue
+            return None
         if source == "obs":
             print("    audio: OBS game track")
         elif source == "music":
@@ -175,10 +177,11 @@ def main() -> None:
         total = probe_duration(merged)
         has_kill = any(k for _, k in g.events)
         n_kills = sum(1 for _, k in g.events if k)
+        stats = frame_stats(merged)
+        # Confirm deaths on the real events first: the kill guard must not protect a death screen.
+        deaths, rejected = confirm_deaths(g, death_runs(stats), log_matches)
         if not has_kill:  # --all: centre on the death instead
             g.events = [(t, True) for t, _ in g.events]
-        stats = frame_stats(merged)
-        deaths, rejected = confirm_deaths(g, death_runs(stats), log_matches)
         if rejected:
             print(f"    not cut (no death UI in Game.log, or a kill): {[(round(a, 1), round(b, 1)) for a, b in rejected]}")
         segs = keep_segments(g, total, deaths, args.pre_roll, args.post_roll)
@@ -193,7 +196,7 @@ def main() -> None:
                 overlay = (t0, banner[1])
         if length < 5:
             print("    too short after trimming, skipped")
-            continue
+            return None
         follow_info = None
         if args.layout == "follow":
             progress("follow", group=g.name)
@@ -204,10 +207,23 @@ def main() -> None:
         if source != "music":
             wav = gdir / ("game_obs.wav" if source == "obs" else "game.wav")
             extract_audio(merged, segs, wav, track=1 if source == "obs" else 0)
-        plans.append((g, merged, segs, wav, out, source, follow_info, overlay, n_kills))
+        return (g, merged, segs, wav, out, source, follow_info, overlay, n_kills)
+
+    failed = []
+    for gi, g in enumerate(todo):
+        try:
+            plan = render_group(gi, g, len(todo))
+        except Exception as e:  # one broken fight must not stop the others; the run still fails at the end
+            print(f"! {g.name}: {e}")
+            failed.append(g.name)
+            continue
+        if plan:
+            plans.append(plan)
 
     if not plans:
         print("nothing to render")
+        if failed:
+            sys.exit(f"failed: {', '.join(failed)}")
         if not args.dry_run:
             progress("done", n=0)
         return
@@ -237,6 +253,8 @@ def main() -> None:
         (work / g.name / "info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
         print(f"  ok {out.name}" + (f"  (music: {track.name})" if track else ""))
         progress("short", group=g.name, path=str(out), audio=info["audio_source"])
+    if failed:
+        sys.exit(f"rendered {len(plans)}, failed: {', '.join(failed)}")
     progress("done", n=len(plans))
     print(f"done -> {shorts}")
 

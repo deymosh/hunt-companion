@@ -154,3 +154,23 @@ def test_mix_gain_is_clamped():
 ])
 def test_audio_source(mode, clean, has_music, expected):
     assert hs.audio_source(mode, clean, has_music) == expected
+
+
+def test_build_timeline_closes_a_gap_between_clips(monkeypatch):
+    """A clip that starts after the previous one ends is appended straight after it (ffmpeg trims
+    from 0), so offsets, pieces and events use the clamped position, not the gapped one."""
+    from datetime import datetime, timedelta
+    from pathlib import Path
+    from hunt_companion.shorts import merge
+
+    t0 = datetime(2026, 12, 8, 21, 22, 53)
+    a = hs.Clip(Path("a.mp4"), t0, 1, True, dur=20.0)
+    b = hs.Clip(Path("b.mp4"), t0 + timedelta(seconds=60), 2, True, dur=20.0)
+    # No files are read: the cross-correlation would put B 60 s after A.
+    monkeypatch.setattr(merge, "find_offset", lambda x, y, expected, **kw: expected)
+    g = hs.Group([a, b])
+    merge.build_timeline(g)
+
+    assert g.offsets == [0.0, 20.0]
+    assert g.pieces == [(a.path, 0.0, 20.0), (b.path, 0.0, 20.0)]
+    assert g.events == [(15.0, True), (35.0, True)]

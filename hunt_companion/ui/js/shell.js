@@ -181,7 +181,7 @@ function pauseAllPlayback() {
 function switchView(view) {
   if (VIEWS.indexOf(view) === -1) return;
   if (state.view === view) return;
-  if (state.view === "settings" && state.configSaved === "dirty" && !window.confirm("Leave Settings without saving?")) return;
+  if (state.view === "settings" && configUnsaved() && !window.confirm("Leave Settings without saving?")) return;
   state.view = view;
   const clips = view === "clips";
 

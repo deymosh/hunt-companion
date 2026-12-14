@@ -41,7 +41,7 @@ Update** installs it. [CHANGELOG.md](CHANGELOG.md) lists what each release chang
 
 Rendering waits for you by default. The watcher can also render between matches or after Hunt closes.
 
-Coming next: shared map marks, versioned releases and an update check ([roadmap](docs/roadmap.md)).
+Coming next: shared map marks and an installer ([roadmap](docs/roadmap.md)).
 
 ## How it works
 

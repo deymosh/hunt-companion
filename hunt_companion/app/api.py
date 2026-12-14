@@ -378,9 +378,9 @@ class App:
                 t, kind = float(x["t"]), str(x["kind"])
             except (KeyError, TypeError, ValueError):
                 return {"error": "each mark needs t (seconds) and kind"}
-            if kind not in ("kill", "death") or not 0 <= t <= end:
+            if kind not in ("kill", "death") or not 0 <= t <= end + 0.01:  # the UI rounds to 0.01 s
                 return {"error": f"bad mark {x}"}
-            clean.append({"t": round(t, 3), "kind": kind})
+            clean.append({"t": round(min(t, end), 3), "kind": kind})
         clean.sort(key=lambda x: x["t"])
         recordings.write_json(recordings.marks_path(self.dirs.media, rid),
                                  {"marks": clean, "updated": datetime.now().isoformat(timespec="seconds")})
@@ -646,6 +646,8 @@ class App:
     def delete(self, gid: str, what: str) -> dict:
         """what = short: only the rendered Short; fight: clips + OBS replays + Short + work files.
         Everything goes to the Recycle Bin (undoable)."""
+        if not gid or Path(gid).name != gid or gid in (".", ".."):
+            return {"error": "unknown fight"}  # a fight id is a file name in shorts\, never a path
         if self.job and self.job["state"] == "running" and self.job["group"] == gid:
             return {"error": "this fight is rendering"}
         g = self.find_group(gid)
@@ -965,7 +967,7 @@ class App:
                 return 409, {"error": f"already rendering {self.job['group']}"}
             self.job = {"id": uuid.uuid4().hex[:8], "group": gid or f"recording {recording}", "state": "running",
                         "log": [], "started": datetime.now().isoformat(timespec="seconds"), "ended": None,
-                        "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording}
+                        "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording, "layout": layout}
         cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.dirs.base_args(),
                "--layout", layout, "--music-vol", f"{max(0.0, min(1.0, music_vol)):.2f}", "--audio", audio]
         if recording:

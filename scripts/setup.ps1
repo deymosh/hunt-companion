@@ -7,7 +7,7 @@
 #   .\scripts\setup.ps1 -NoItems     skip the item/price list from huntshowdown.wiki.gg (tools\hunt_items.py)
 #   .\scripts\setup.ps1 -NoMaps      skip the blank map images from huntshowdown.wiki.gg (~25 MB, tools\map_images.py)
 param([switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems, [switch]$NoMaps)
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'   # cmdlets only: native programs report through $LASTEXITCODE
 $root = Split-Path -Parent $PSScriptRoot   # the checkout (this script lives in scripts\)
 Set-Location -LiteralPath $root            # python -m hunt_companion needs the checkout as working folder
 
@@ -19,12 +19,18 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and
 $py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
 if (-not (Test-Path $py)) {
     winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements --silent
+    if (-not (Test-Path $py)) { throw "Python 3.12 could not be installed (winget exit code $LASTEXITCODE)" }
 }
 
-if (-not (Test-Path "$root\venv")) { & $py -m venv "$root\venv" }
+if (-not (Test-Path "$root\venv")) {
+    & $py -m venv "$root\venv"
+    if ($LASTEXITCODE -ne 0) { throw "could not create the Python environment in $root\venv" }
+}
 $vp = "$root\venv\Scripts\python.exe"
 & $vp -m pip install -q --upgrade pip
+if ($LASTEXITCODE -ne 0) { Write-Warning "pip could not upgrade itself; continuing with the installed pip" }
 & $vp -m pip install -q -r "$root\requirements.txt"
+if ($LASTEXITCODE -ne 0) { throw "pip could not install requirements.txt (offline?); re-run setup" }
 
 if (-not $NoObs) {
     if (-not (Test-Path "$env:ProgramFiles\obs-studio\bin\64bit\obs64.exe")) {

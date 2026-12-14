@@ -39,8 +39,12 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   Game.log (`gamelog.death_clips`): NVIDIA only clips those two events, so a clip is a death
   when a death screen opened at its time, else a kill. On 66 clips (36 deaths) the death
   screen opened 0 to 1 s before the name time of every death clip, and at least 6 s away
-  from every kill but one trade, where the kill and the death clip share a second and the
-  death is the higher clip number. Only a finished match is trusted (a live or alt-F4'd
+  from every kill except in trades. Each death screen claims one clip
+  (`gamelog._trade_rank`). Two trades seen: kill and death in the same second with the death
+  the higher clip number, and a death followed by a kill a second later (the death the lower
+  number). So a clip whose name reads as a kill loses first (Spanish or English names), then
+  the clip nearest the screen wins, then the higher number. On 195 clips the result matches
+  every Spanish name. Only a finished match is trusted (a live or alt-F4'd
   match may not have logged the death yet); without one the name decides ("matado" or
   "kill").
 - **Game.log** (`<Steam>\steamapps\common\Hunt Showdown 1896\USER`, plus `LogBackups\`):
@@ -170,7 +174,10 @@ screen carries them), so the summary page is read from a screenshot.
   reads that frame once: 14 s after the line on the next extraction. If the page closes
   first, the last frame is read: the grid numbers are kept, and a counting number only when
   the frame before read the same (`summary.settled`). The hotkey (`summary.hotkey`, default
-  F8) reads the page now, or the first time in `hotkey` mode.
+  F8) reads the page now, or the first time in `hotkey` mode. Going back to the summary
+  screen of a match whose kills, XP and Hunt Dollars are already saved (`summary.complete`)
+  starts no read and no prompt: a read merges into the saved values, and a half-drawn page
+  could overwrite a good one. The hotkey still reads it on request.
 - **Hotkey.** `RegisterHotKey` takes the key from every program, so the watcher holds it only
   while Hunt runs and no match is being played: in a match the key stays Hunt's. F8 has no
   default in Hunt that we know of (Hunt's own bindings are in its encrypted paks; the user
@@ -249,8 +256,10 @@ screen carries them), so the summary page is read from a screenshot.
   under it. The counter has no box: its window's background is a see-through colour key, so
   only the tally marks and words cover the game, each with a dark rim for snow and sky.
 - **Counter.** A new NVIDIA clip during the match (or up to 30 s after its end) is a death when
-  a death screen opened within `DEATH_CLIP_WINDOW` of its name time (`gamelog.is_death_clip`),
-  else a kill. The session is one run of Hunt.
+  it claims a death screen that opened within `DEATH_CLIP_WINDOW` of its name time
+  (`gamelog.claim_death_screen`), else a kill. A claimed screen is used up, so a trade counts
+  one death and one kill, and a clip whose name reads as a kill stays a kill. The session is
+  one run of Hunt.
 - Win32 styles make it click-through and focus-free (`WS_EX_LAYERED | WS_EX_TRANSPARENT |
   WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`). `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`
   leaves it out of desktop captures: a GDI copy of the screen under it came back without it,

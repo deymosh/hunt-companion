@@ -335,6 +335,16 @@ def pick_match(t: datetime, matches: list) -> object | None:
     return last
 
 
+CORE = ("kills", "xp", "dollars")  # read on 50-54 of the first 54 saved summaries
+
+
+def complete(rec: dict | None) -> bool:
+    """The match's saved summary already holds the core values, so going back to the summary
+    screen doesn't read it again on its own (a re-read merges, and a half-drawn screen could
+    overwrite a good value). The hotkey still reads it on request."""
+    return bool(rec) and all(k in rec for k in CORE)
+
+
 def path(data: Path) -> Path:
     return data / "summaries.json"
 
