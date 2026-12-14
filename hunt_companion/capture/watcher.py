@@ -40,6 +40,7 @@ from hunt_companion import appdirs, gamelog, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
 from hunt_companion.shorts import FFMPEG, NAME_RE, NOWIN
+from hunt_companion.shorts.clips import name_is_kill
 
 NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
 NV_MCP = "http://127.0.0.1:13508/mcp"
@@ -493,7 +494,7 @@ class Watcher:
                     self.remove_original(p)
                 continue
             log.info("new clip: %s", p.name)
-            self.count_clip(clip_time(p.name))
+            self.count_clip(p.name)
             self.last_activity = time.time()
             self.request_save(p.stem)
             self.copies.append(Copy(p))
@@ -727,11 +728,16 @@ class Watcher:
         elif alive and self.counter_shown and not self.ov_cfg["counter"]:
             self.send({"counter": None})  # switched off in Settings
 
-    def count_clip(self, t: datetime):
-        """A new NVIDIA clip during a match: a kill, or a death when a death screen opened with it."""
+    def count_clip(self, name: str):
+        """A new NVIDIA clip during a match: a death when it claims a death screen that opened with
+        it (one screen, one death, so both clips of a trade don't count as deaths), else a kill."""
         if not self.in_match and not (self.match_ended and time.time() - self.match_ended < 30):
             return
-        death = gamelog.is_death_clip(t, self.death_times)
+        m = NAME_RE.search(name)
+        j = gamelog.claim_death_screen(clip_time(name), int(m[7]), name_is_kill(m[8]), self.death_times)
+        death = j is not None
+        if death:
+            del self.death_times[j]
         for k in (("deaths", "session_deaths") if death else ("kills", "session_kills")):
             self.kd[k] += 1
         self.send_counter()

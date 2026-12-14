@@ -8,6 +8,12 @@ the release notes are the section below with the same version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The overlay counted a trade (your death and a kill within a second) as two deaths. One
+  death screen now counts one death, and in the clip list a trade takes kill or death from
+  the clip's name when the name is in Spanish or English.
+
 ## [0.1.0] - 2026-12-13
 
 The first release.

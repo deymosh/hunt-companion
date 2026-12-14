@@ -201,24 +201,43 @@ class Clock:
 
 DEATH_CLIP_WINDOW = (-2.0, 1.0)  # s, death screen opening minus the clip's name time. Measured on 66
                                  # clips (36 deaths): deaths at -1..0 s, the nearest kill 6 s away,
-                                 # except a trade (kill and death clips in the same second).
+                                 # except trades (kill and death clips within a second of each other).
 
 
-def is_death_clip(t: datetime, death_screens: list[datetime]) -> bool:
-    """A clip named at t is a death when a death screen opened within DEATH_CLIP_WINDOW of it. Used
-    live, for the overlay's counter (death_clips below decides for finished matches)."""
+def _trade_rank(dt: float, idx: int, says_kill: bool) -> tuple:
+    """Which of several clips near one death screen is the death (lowest rank wins). Two trades seen:
+    death then kill a second later (death the lower clip number), and both in the same second (death
+    the higher number). So a name that says kill loses first, then the clip nearest the screen, then
+    the higher clip number."""
+    return (says_kill, abs(dt), -idx)
+
+
+def claim_death_screen(t: datetime, idx: int, says_kill: bool, death_screens: list[datetime]) -> int | None:
+    """Live, for the overlay's counter: the index of the death screen a new clip claims (a death),
+    else None (a kill). The caller removes the claimed screen, so one death screen counts one death
+    even when a trade puts two clips inside its window. Clips arrive one at a time, so a name that
+    says kill stays a kill and leaves the screen to the death clip. death_clips decides for finished
+    matches."""
+    if says_kill:
+        return None
     lo, hi = DEATH_CLIP_WINDOW
-    return any(lo <= (a - t).total_seconds() <= hi for a in death_screens)
+    cand = [j for j, a in enumerate(death_screens) if lo <= (a - t).total_seconds() <= hi]
+    if not cand:
+        return None
+    return min(cand, key=lambda j: _trade_rank((death_screens[j] - t).total_seconds(), idx, says_kill))
 
 
-def death_clips(events: list[tuple[datetime, int]], matches: list[Match]) -> list[bool | None]:
+def death_clips(events: list[tuple[datetime, int]], matches: list[Match],
+                says_kill: list[bool] | None = None) -> list[bool | None]:
     """Kill or death for NVIDIA clips given as (name time, clip number), from Game.log, whatever the
     language of NVIDIA's event text. NVIDIA only clips kills and deaths, so a clip is a death when a
-    death screen opened at its time, else a kill. Each death screen claims one clip; in a trade (kill
-    and death in the same second) the death is the higher clip number, as NVIDIA saves it second.
+    death screen opened at its time, else a kill. Each death screen claims one clip; in a trade
+    (several clips in its window) _trade_rank picks it, with says_kill (the clip name reads as a
+    kill, shorts.clips.name_is_kill) as its first hint.
     True = death, False = kill, None = no finished match covers the clip (an unfinished or alt-F4'd
     match may not have logged the death screen yet; the caller falls back to the clip name)."""
     out: list[bool | None] = [None] * len(events)
+    hint = says_kill or [False] * len(events)
     lo, hi = DEATH_CLIP_WINDOW
     for m in matches:
         if m.end is None:
@@ -229,7 +248,8 @@ def death_clips(events: list[tuple[datetime, int]], matches: list[Match]) -> lis
         for a in m.death_screens:
             cand = [i for i in inside if out[i] is False and lo <= (a - events[i][0]).total_seconds() <= hi]
             if cand:
-                out[max(cand, key=lambda i: events[i][1])] = True
+                out[min(cand, key=lambda i: _trade_rank((a - events[i][0]).total_seconds(),
+                                                         events[i][1], hint[i]))] = True
     return out
 
 
