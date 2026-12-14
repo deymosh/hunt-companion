@@ -354,3 +354,10 @@ def test_ready_waits_for_a_still_rewards_row():
     fill(px, 850, 815, 875, 855)    # the last slot is still fading in
     assert not summary.ready(bmp(px), before)
     assert summary.ready(bmp(px), bmp(px))
+
+
+def test_complete_needs_the_core_values():
+    assert summary.complete({"kills": 0, "xp": 1200, "dollars": 300, "read_at": "x"})
+    assert not summary.complete({"kills": 2, "bounty": 0})  # xp and dollars missed: read again
+    assert not summary.complete(None)
+    assert not summary.complete({})

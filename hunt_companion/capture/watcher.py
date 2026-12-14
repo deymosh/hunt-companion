@@ -563,7 +563,9 @@ class Watcher:
             elif kind == "summary":
                 lag = (datetime.now() - t).total_seconds()
                 log.info("summary screen (seen %.1f s after Game.log's line)", lag)
-                if self.sum_cfg["mode"] == "auto":
+                if self.summary_done():
+                    log.info("summary: already read for this match")
+                elif self.sum_cfg["mode"] == "auto":
                     if self.watch is None:
                         self.watch = {"next": time.time(), "until": time.time() + SUMMARY_WAIT, "frames": []}
                 elif self.sum_cfg["hotkey"]:
@@ -621,6 +623,13 @@ class Watcher:
                 return
         if now >= w["until"]:
             self.finish_watch(f"not drawn after {SUMMARY_WAIT:.0f} s")
+
+    def summary_done(self) -> bool:
+        """The match on the summary screen already has its core values saved (summary.complete)."""
+        if not self.live:
+            return False
+        match = summary.pick_match(datetime.now(), gamelog.parse_file(self.live.path))
+        return match is not None and summary.complete(summary.load(self.a.dirs.data).get(match.id))
 
     def finish_watch(self, why: str | None):
         frames = self.watch["frames"] if self.watch else []

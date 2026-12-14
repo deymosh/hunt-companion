@@ -174,7 +174,10 @@ screen carries them), so the summary page is read from a screenshot.
   reads that frame once: 14 s after the line on the next extraction. If the page closes
   first, the last frame is read: the grid numbers are kept, and a counting number only when
   the frame before read the same (`summary.settled`). The hotkey (`summary.hotkey`, default
-  F8) reads the page now, or the first time in `hotkey` mode.
+  F8) reads the page now, or the first time in `hotkey` mode. Going back to the summary
+  screen of a match whose kills, XP and Hunt Dollars are already saved (`summary.complete`)
+  starts no read and no prompt: a read merges into the saved values, and a half-drawn page
+  could overwrite a good one. The hotkey still reads it on request.
 - **Hotkey.** `RegisterHotKey` takes the key from every program, so the watcher holds it only
   while Hunt runs and no match is being played: in a match the key stays Hunt's. F8 has no
   default in Hunt that we know of (Hunt's own bindings are in its encrypted paks; the user

@@ -13,6 +13,8 @@ the release notes are the section below with the same version.
 - The overlay counted a trade (your death and a kill within a second) as two deaths. One
   death screen now counts one death, and in the clip list a trade takes kill or death from
   the clip's name when the name is in Spanish or English.
+- Going back to a summary screen that was already read started another read, which could
+  replace good values with a half-drawn page. It is read again only on the hotkey.
 
 ## [0.1.0] - 2026-12-13
 
