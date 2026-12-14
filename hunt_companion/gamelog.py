@@ -145,8 +145,10 @@ def hunt_dir() -> Path | None:
     steam = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Steam"
     libs = [steam]
     vdf = steam / "steamapps" / "libraryfolders.vdf"
-    if vdf.exists():
+    try:  # Steam may be rewriting it; the default library is still checked
         libs += [Path(p.replace("\\\\", "\\")) for p in re.findall(r'"path"\s+"([^"]+)"', vdf.read_text("utf-8", "replace"))]
+    except OSError:
+        pass
     for lib in libs:
         for name in ("Hunt Showdown 1896", "Hunt Showdown"):
             d = lib / "steamapps" / "common" / name / "USER"
