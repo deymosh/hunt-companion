@@ -27,7 +27,7 @@ The first release.
   death screen is cut (confirmed by Game.log), the crop follows the action, the music
   starts on a beat and a kill banner fades in. Five layouts: follow, square, 4:3, stack and fit.
 - **Audio without voices**: the Short uses OBS's game-only track. A fight without one
-  gets music only, and the original mix with voices is an explicit choice.
+  keeps NVIDIA's original mix, and music only is an explicit choice.
 - **Matches**: whole-match recordings with kills and deaths marked by hand, for PCs
   without NVIDIA Highlights.
 - **Stats**: K/D and extraction rate per night and per map, earnings from the summary
