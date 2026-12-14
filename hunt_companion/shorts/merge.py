@@ -19,7 +19,7 @@ def build_timeline(g: Group) -> None:
         gap = (c.time - prev.time).total_seconds()
         expected = gap + (prev.dur - c.dur)  # both clips have the event ~5s before their end
         rel = find_offset(prev.path, c.path, expected)
-        off = g.offsets[-1] + rel
+        off = min(g.offsets[-1] + rel, end)  # a gap is not in the concatenation (ffmpeg trims from 0)
         g.offsets.append(off)
         if off + c.dur > end + 0.1:  # only append what is new
             g.pieces.append((c.path, end - off, c.dur))
@@ -78,7 +78,8 @@ def build_rec_timeline(g: Group, pre_roll: float, post_roll: float, sr: int = 40
 
 def render_rec_merged(g: Group, out: Path) -> bool:
     """Cut the fight window from the recording: video + a:0 all tracks mixed (for 'keep voices') +
-    a:1 track 1 = game only. Returns False if track 1 is silent (game audio not captured)."""
+    a:1 track 1 = game only. Returns False when there is no separate game track (fewer than 2 audio
+    streams: a:1 would be the mix) or track 1 is silent (game audio not captured)."""
     path, t0, t1 = g.pieces[0]
     n = audio_streams(path)
     mix = (f"{''.join(f'[0:a:{i}]' for i in range(n))}amix=inputs={n}:normalize=0,aresample=44100[a]"
@@ -88,6 +89,8 @@ def render_rec_merged(g: Group, out: Path) -> bool:
          "[0:a:0]asetpts=PTS-STARTPTS,aresample=44100[g]",
          "-map", "[v]", "-map", "[a]", "-map", "[g]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14",
          "-c:a", "pcm_s16le", str(out.with_suffix(".mkv"))])
+    if n < 2:  # a:1 would be the same mix: nothing separates the game track from the voices
+        return False
     game = audio_mono(out.with_suffix(".mkv"), track=1)
     return bool(len(game)) and float(np.sqrt(np.mean(game ** 2))) >= OBS_MIN_RMS
 

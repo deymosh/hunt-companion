@@ -18,6 +18,10 @@ the release notes are the section below with the same version.
 - An update that failed after stopping the app (no network, Hunt running with OBS's
   replay buffer on) left the app and the watcher off. The release is now downloaded before
   anything stops, a failure restarts both, and an update while OBS is open leaves OBS alone.
+- A Short of a fight with only your death kept about 2 s of the death screen, with the
+  killer's name. The death screen is cut there too.
+- One unreadable clip or OBS replay stopped every render. It is skipped (the replay falls
+  back to the original mix), and the other fights still render.
 
 ## [0.1.0] - 2026-12-13
 

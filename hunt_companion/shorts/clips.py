@@ -123,7 +123,11 @@ def load_clips(raw: Path, matches: list | None = None) -> list[Clip]:
         if c is None:
             print(f"  skip (unrecognised name): {p.name}")
             continue
-        c.dur = probe_duration(p)
+        try:
+            c.dur = probe_duration(p)
+        except (OSError, RuntimeError, ValueError, KeyError) as e:
+            print(f"  skip (unreadable: {e}): {p.name}")
+            continue
         obs = raw / "obs" / f"{p.stem}.obs.mkv"
         c.obs = obs if obs.exists() else None
         clips.append(c)
