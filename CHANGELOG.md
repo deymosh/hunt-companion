@@ -28,6 +28,9 @@ the release notes are the section below with the same version.
   kills and deaths.
 - A second recording of the same match (OBS restarted) hid the first one, which then stayed
   on disk forever; trimmed recordings were also miscounted against the space limit.
+- A copy of a log archived while Hunt still wrote it could turn a finished match back into
+  an open one (no result, left out of the extraction rate). The fuller record is kept.
+- A log that idled 18 hours or more dated the next matches a day early.
 
 ## [0.1.0] - 2026-12-13
 

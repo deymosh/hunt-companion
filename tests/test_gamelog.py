@@ -329,3 +329,28 @@ def test_window_type_from_game_cfg():
     assert gamelog.window_type(cfg.replace("= 3", "= 2")) == 2
     assert gamelog.WINDOW_TYPES[2] == "Fullscreen borderless"
     assert gamelog.window_type("r_Width = 1920\n") is None
+
+
+def test_clock_rolls_over_after_a_long_idle_stretch():
+    c = gamelog.Clock("Log Started at Tue Dec 08 07:00:00 2026 (UTC+1)")  # 06:00 UTC
+    assert c.local(0, 0, 0) == datetime(2026, 12, 9, 1, 0, 0)               # 18 h later: the next day
+    assert c.local(0, 0, 1) == datetime(2026, 12, 9, 1, 0, 1)
+
+
+def test_clock_keeps_the_day_for_lines_seconds_out_of_order():
+    c = gamelog.Clock("Log Started at Tue Dec 08 21:00:00 2026 (UTC+1)")
+    assert c.local(20, 0, 5) == datetime(2026, 12, 8, 21, 0, 5)
+    assert c.local(20, 0, 3) == datetime(2026, 12, 8, 21, 0, 3)
+
+
+def test_clock_reads_a_half_hour_offset():
+    c = gamelog.Clock("Log Started at Tue Dec 08 21:30:00 2026 (UTC+5:30)")
+    assert c.local(16, 0, 0) == datetime(2026, 12, 8, 21, 30, 0)
+
+
+def test_richer_prefers_the_parse_that_saw_the_end():
+    done = gamelog.Match(datetime(2026, 12, 8, 21, 0), "cemetery", end=datetime(2026, 12, 8, 21, 30))
+    snapshot = gamelog.Match(datetime(2026, 12, 8, 21, 0), "cemetery", end=None)
+    assert gamelog._richer(done, snapshot)
+    assert not gamelog._richer(snapshot, done)
+    assert not gamelog._richer(done, done)  # a tie keeps the first parse (Game.log, then backups)

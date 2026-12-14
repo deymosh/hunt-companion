@@ -128,6 +128,7 @@ def extraction_trend(matches: list[dict], window: int = EXTRACT_WINDOW) -> list[
     done = sorted((m for m in played(matches) if m.get("outcome") in OUTCOMES), key=lambda m: m["start"])
     nights: dict[str, dict] = {}
     recent: list[bool] = []
+    window = max(1, window)
     for m in done:
         ext = m["outcome"] == "extracted"
         recent.append(ext)

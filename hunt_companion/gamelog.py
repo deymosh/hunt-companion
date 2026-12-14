@@ -21,11 +21,12 @@ import json
 import os
 import re
 import shutil
+import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-HEADER_RE = re.compile(r"Log Started at \w{3} (\w{3}) +(\d+) (\d\d):(\d\d):(\d\d) (\d{4}) \(UTC([+-]\d+)\)")
+HEADER_RE = re.compile(r"Log Started at \w{3} (\w{3}) +(\d+) (\d\d):(\d\d):(\d\d) (\d{4}) \(UTC([+-]\d+)(?::(\d\d))?\)")
 STAMP_RE = re.compile(rb"^<(\d\d):(\d\d):(\d\d)>")
 MAP_RE = re.compile(rb"PrepareLevel 'levels/([^']+)'")
 START_MARK = b"entering state eLS_Game(7) from eLS_Loading(12)"
@@ -184,16 +185,19 @@ class Clock:
         m = HEADER_RE.search(header)
         if not m:
             raise ValueError("no 'Log Started at' header")
-        mon, day, h, mi, s, y, off = m.groups()
+        mon, day, h, mi, s, y, off, off_min = m.groups()
         local = datetime(int(y), MONTHS[mon], int(day), int(h), int(mi), int(s))
-        self.offset = timedelta(hours=int(off))
+        sign = -1 if off.startswith("-") else 1
+        self.offset = timedelta(hours=int(off), minutes=sign * int(off_min or 0))  # UTC+1, or a half-hour zone
         utc = local - self.offset
         self.day = datetime(utc.year, utc.month, utc.day)
         self.prev = utc.hour * 3600 + utc.minute * 60 + utc.second
 
     def local(self, h: int, m: int, s: int) -> datetime:
         secs = h * 3600 + m * 60 + s
-        if secs < self.prev - 6 * 3600:  # 23:59:58 -> 00:00:00
+        # 23:59:58 -> 00:00:00. Lines are only out of order by seconds, so a drop of over an hour is a
+        # new day, also after a long idle stretch (06:00 -> 00:00 the next day)
+        if secs < self.prev - 3600:
             self.day += timedelta(days=1)
         self.prev = secs
         return self.day + timedelta(seconds=secs) + self.offset
@@ -337,9 +341,13 @@ def _data(data: Path | None) -> Path:
 
 def _atomic_write(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(text, "utf-8")
-    os.replace(tmp, p)
+    # one tmp per process and thread: the app's request threads and the watcher write the same files
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, "utf-8")
+        os.replace(tmp, p)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def archive_logs(d: Path | None, data: Path | None = None) -> int:
@@ -371,6 +379,14 @@ def _load_archive(p: Path) -> dict:
         return {}
 
 
+def _richer(a: Match, b: Match) -> bool:
+    """a says more about the match than b: an end over none, then more death screens, then a later
+    end. An archived copy taken while the log was still written must not replace the full parse."""
+    def rank(m: Match) -> tuple:
+        return (m.end is not None, len(m.death_screens), m.end or m.start)
+    return rank(a) > rank(b)
+
+
 def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Match]:
     """Every match we know of, newest first: Game.log, LogBackups/*.log, our archived .gz copies of
     logs Hunt has since deleted, and the data/matches.json record. Per-file parses are cached
@@ -382,8 +398,11 @@ def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Mat
         archived = archive_logs(d, data)
     except Exception:
         pass  # archiving must never break stats
-    files = ([d / "Game.log"] + sorted((d / "LogBackups").glob("*.log"))) if d else []
-    present = {(p.stem, p.stat().st_size) for p in files if p.is_file()}
+    try:
+        files = ([d / "Game.log"] + sorted((d / "LogBackups").glob("*.log"))) if d else []
+        present = {(p.stem, p.stat().st_size) for p in files if p.is_file()}
+    except OSError:  # a log rotated away between the listing and the stat
+        files, present = [], set()
     for gz in sorted((data / "logs").glob("*.log.gz")):  # copies of logs Hunt no longer has
         stem, _, size = gz.name.removesuffix(".log.gz").rpartition(".")
         if (stem, int(size) if size.isdigit() else -1) not in present:
@@ -392,13 +411,16 @@ def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Mat
     if cache and cache.exists():
         try:
             old = json.loads(cache.read_text("utf-8"))
-        except ValueError:
+        except (OSError, ValueError):
+            old = {}
+        if not isinstance(old, dict):
             old = {}
     new, out = {}, []
     for p in files:
-        if not p.is_file():
+        try:
+            stt = p.stat()
+        except OSError:
             continue
-        stt = p.stat()
         key = f"{CACHE_VERSION}|{p.name}|{stt.st_size}|{int(stt.st_mtime)}"
         if key in old:
             raw = old[key]
@@ -407,14 +429,24 @@ def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Mat
         new[key] = raw
         out += [Match.from_json(r) for r in raw]
     if cache:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(new), "utf-8")
-    uniq = {m.id: m for m in out}  # Game.log may also exist as a backup copy
+        try:
+            _atomic_write(cache, json.dumps(new))
+        except OSError:
+            pass  # only a cache: the next call parses again
+    uniq: dict[str, Match] = {}  # Game.log may also exist as a backup copy, or as an archived snapshot
+    for m in out:
+        if m.id not in uniq or _richer(m, uniq[m.id]):
+            uniq[m.id] = m
     # merge with our permanent record: a fresh parse wins, but nothing is ever dropped
     rec_path = data / "matches.json"
     rec = _load_archive(rec_path)
     merged = dict(rec)
     for mid, m in uniq.items():
+        try:  # the record saw the end that the logs left now miss (a parser change still updates it)
+            if mid in rec and m.end is None and Match.from_json(rec[mid]).end is not None:
+                continue
+        except (KeyError, TypeError, ValueError):
+            pass
         merged[mid] = m.to_json()
     if merged != rec or archived:
         try:
