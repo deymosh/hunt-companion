@@ -83,6 +83,12 @@ def test_load_broken_json_returns_defaults(tmp_path):
     assert config.load(tmp_path) == config.DEFAULTS
 
 
+def test_load_json_that_is_not_an_object_returns_defaults(tmp_path):
+    for text in ("[]", "null", "3"):
+        (tmp_path / "config.json").write_text(text, "utf-8")
+        assert config.load(tmp_path) == config.DEFAULTS
+
+
 def test_save_round_trips_and_leaves_no_tmp_file(tmp_path):
     saved = config.save({"shorts": {"layout": "square", "pre_roll": 20.0},
                             "custom": {"note": "kept"}}, tmp_path)

@@ -131,7 +131,9 @@ def load(base: Path | None = None) -> dict:
     cfg = copy.deepcopy(DEFAULTS)
     p = path(base)
     try:
-        _merge(cfg, json.loads(p.read_text("utf-8")))
+        saved = json.loads(p.read_text("utf-8"))
+        if isinstance(saved, dict):  # [] or null is as broken as bad JSON
+            _merge(cfg, saved)
     except FileNotFoundError:
         pass
     except (OSError, ValueError):
