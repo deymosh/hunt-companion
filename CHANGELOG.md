@@ -15,6 +15,9 @@ the release notes are the section below with the same version.
   the clip's name when the name is in Spanish or English.
 - Going back to a summary screen that was already read started another read, which could
   replace good values with a half-drawn page. It is read again only on the hotkey.
+- An update that failed after stopping the app (no network, Hunt running with OBS's
+  replay buffer on) left the app and the watcher off. The release is now downloaded before
+  anything stops, a failure restarts both, and an update while OBS is open leaves OBS alone.
 
 ## [0.1.0] - 2026-12-13
 
