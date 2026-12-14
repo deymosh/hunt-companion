@@ -1,8 +1,8 @@
 """Configure OBS for Hunt Companion (idempotent; safe to re-run).
 
   - enables obs-websocket (port 4455, password kept/generated, auth on)
-  - writes a separate "HuntCompanion" profile: Advanced output, NVENC H.264 CQP, MKV,
-    tracks 1+2+3, replay buffer 40 s, 1080p60
+  - writes a separate "HuntCompanion" profile: Advanced output, H.264 by GPU vendor
+    (NVENC / AMF / QuickSync / x264), MKV, tracks 1+2+3, replay buffer 45 s, 1080p60
   - creates a "HuntCompanion" scene collection with scene "Hunt":
       Hunt Game Capture (video)        - no audio tracks
       Hunt Audio  (HuntGame.exe app)   -> track 1 only  (game, voice-free)

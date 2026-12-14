@@ -22,6 +22,12 @@ the release notes are the section below with the same version.
   killer's name. The death screen is cut there too.
 - One unreadable clip or OBS replay stopped every render. It is skipped (the replay falls
   back to the original mix), and the other fights still render.
+- One error in the watcher's loop (a replay OBS still held, a malformed OBS setting)
+  stopped capture until a restart. It is logged and the watcher keeps going.
+- With no summary hotkey set, a watcher started during a match didn't count that match's
+  kills and deaths.
+- A second recording of the same match (OBS restarted) hid the first one, which then stayed
+  on disk forever; trimmed recordings were also miscounted against the space limit.
 
 ## [0.1.0] - 2026-12-13
 
