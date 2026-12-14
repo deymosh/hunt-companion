@@ -8,31 +8,7 @@ the release notes are the section below with the same version.
 
 ## [Unreleased]
 
-### Fixed
-
-- The overlay counted a trade (your death and a kill within a second) as two deaths. One
-  death screen now counts one death, and in the clip list a trade takes kill or death from
-  the clip's name when the name is in Spanish or English.
-- Going back to a summary screen that was already read started another read, which could
-  replace good values with a half-drawn page. It is read again only on the hotkey.
-- An update that failed after stopping the app (no network, Hunt running with OBS's
-  replay buffer on) left the app and the watcher off. The release is now downloaded before
-  anything stops, a failure restarts both, and an update while OBS is open leaves OBS alone.
-- A Short of a fight with only your death kept about 2 s of the death screen, with the
-  killer's name. The death screen is cut there too.
-- One unreadable clip or OBS replay stopped every render. It is skipped (the replay falls
-  back to the original mix), and the other fights still render.
-- One error in the watcher's loop (a replay OBS still held, a malformed OBS setting)
-  stopped capture until a restart. It is logged and the watcher keeps going.
-- With no summary hotkey set, a watcher started during a match didn't count that match's
-  kills and deaths.
-- A second recording of the same match (OBS restarted) hid the first one, which then stayed
-  on disk forever; trimmed recordings were also miscounted against the space limit.
-- A copy of a log archived while Hunt still wrote it could turn a finished match back into
-  an open one (no result, left out of the extraction rate). The fuller record is kept.
-- A log that idled 18 hours or more dated the next matches a day early.
-
-## [0.1.0] - 2026-12-13
+## [0.1.0] - 2026-12-14
 
 The first release.
 
@@ -66,3 +42,29 @@ The first release.
   of its own and creates the shortcuts. It is safe to run again.
 - **Versions**: `python -m hunt_companion --version`, this changelog, and a daily check
   for a newer release with an Update button.
+
+### Fixed
+
+Found in testing before the release.
+
+- The overlay counted a trade (your death and a kill within a second) as two deaths. One
+  death screen now counts one death, and in the clip list a trade takes kill or death from
+  the clip's name when the name is in Spanish or English.
+- Going back to a summary screen that was already read started another read, which could
+  replace good values with a half-drawn page. It is read again only on the hotkey.
+- An update that failed after stopping the app (no network, Hunt running with OBS's
+  replay buffer on) left the app and the watcher off. The release is now downloaded before
+  anything stops, a failure restarts both, and an update while OBS is open leaves OBS alone.
+- A Short of a fight with only your death kept about 2 s of the death screen, with the
+  killer's name. The death screen is cut there too.
+- One unreadable clip or OBS replay stopped every render. It is skipped (the replay falls
+  back to the original mix), and the other fights still render.
+- One error in the watcher's loop (a replay OBS still held, a malformed OBS setting)
+  stopped capture until a restart. It is logged and the watcher keeps going.
+- With no summary hotkey set, a watcher started during a match didn't count that match's
+  kills and deaths.
+- A second recording of the same match (OBS restarted) hid the first one, which then stayed
+  on disk forever; trimmed recordings were also miscounted against the space limit.
+- A copy of a log archived while Hunt still wrote it could turn a finished match back into
+  an open one (no result, left out of the extraction rate). The fuller record is kept.
+- A log that idled 18 hours or more dated the next matches a day early.
