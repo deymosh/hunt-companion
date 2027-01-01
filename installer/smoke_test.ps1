@@ -17,7 +17,10 @@ function Wait-For([scriptblock]$Test, [int]$Seconds = 40) {
     return $false
 }
 function Install([string[]]$More = @()) {
-    $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TOOLS=0', "/LOG=$work\setup.log") + $More)
+    # not -Wait: that also waits for what the installer starts, and the app it opens never ends
+    $p = Start-Process -FilePath $setup -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TOOLS=0', "/LOG=$work\setup.log") + $More)
+    $null = $p.Handle  # without it Windows PowerShell forgets the exit code
+    if (-not $p.WaitForExit(300000)) { Get-Content "$work\setup.log" -Tail 60; throw 'the installer did not end in 5 minutes' }
     if ($p.ExitCode -ne 0) { Get-Content "$work\setup.log" -Tail 60; throw "the installer ended with $($p.ExitCode)" }
 }
 function Processes([string]$Command) {

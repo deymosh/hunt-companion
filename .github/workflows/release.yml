@@ -56,6 +56,7 @@ jobs:
         run: .\installer\build.ps1
 
       - name: Install, upgrade and remove it
+        timeout-minutes: 10
         shell: powershell
         run: .\installer\smoke_test.ps1
 
