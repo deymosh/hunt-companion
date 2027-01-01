@@ -37,6 +37,16 @@ from hunt_companion.app.api import App, setup_logging
 log = logging.getLogger("app")
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        """A browser hanging up mid-request (a closed window, a seek in a video) is normal and logs
+        nothing. Anything else goes to app.log: the default prints to a console pythonw doesn't have."""
+        if not isinstance(sys.exception(), ConnectionError):
+            log.exception("request failed")
+
+
 mimetypes.add_type("video/mp4", ".mp4")
 
 mimetypes.add_type("audio/mp4", ".m4a")
@@ -230,8 +240,7 @@ def main():
     register_aumid()  # before any window exists, so the taskbar groups us as Hunt Companion
     app = App(dirs)
     Handler.app = app
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    srv.daemon_threads = True
+    srv = Server(("127.0.0.1", a.port), Handler)
     app.url = url = f"http://127.0.0.1:{srv.server_address[1]}/"
     port_file.write_text(str(srv.server_address[1]))
     threading.Thread(target=srv.serve_forever, daemon=True, name="http").start()
