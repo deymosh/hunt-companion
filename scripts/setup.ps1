@@ -1,8 +1,8 @@
-# One-time setup (safe to re-run): ffmpeg, Python 3.12 venv, OBS + its configuration, and the
-# auto-start watcher.
+# One-time setup (safe to re-run): ffmpeg, Python 3.12 venv, Hunt Companion.exe, OBS + its
+# configuration, the shortcuts and the start with Windows.
 #   .\scripts\setup.ps1              everything
 #   .\scripts\setup.ps1 -NoObs       skip installing/configuring OBS (NVIDIA clips only: Shorts keep the original mix)
-#   .\scripts\setup.ps1 -NoStartup   don't start the watcher at logon
+#   .\scripts\setup.ps1 -NoStartup   leave the start with Windows as it is, and don't start the watcher now
 #   .\scripts\setup.ps1 -NoMusic     skip the copyright-safe starter music pack (~42 MB, tools\music_pack.py)
 #   .\scripts\setup.ps1 -NoItems     skip the item/price list from huntshowdown.wiki.gg (tools\hunt_items.py)
 #   .\scripts\setup.ps1 -NoMaps      skip the blank map images from huntshowdown.wiki.gg (~25 MB, tools\map_images.py)
@@ -32,6 +32,11 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "pip could not upgrade itself; continui
 & $vp -m pip install -q -r "$root\requirements.txt"
 if ($LASTEXITCODE -ne 0) { throw "pip could not install requirements.txt (offline?); re-run setup" }
 
+# Our own exe, so Windows shows Hunt Companion instead of Python. Without it pythonw.exe does the job.
+try { & "$root\scripts\build_launcher.ps1" } catch { Write-Warning "Hunt Companion.exe was not built: $_" }
+$program = "$root\venv\Scripts\Hunt Companion.exe"
+if (-not (Test-Path -LiteralPath $program)) { $program = "$root\venv\Scripts\pythonw.exe" }
+
 if (-not $NoObs) {
     if (-not (Test-Path "$env:ProgramFiles\obs-studio\bin\64bit\obs64.exe")) {
         winget install --id OBSProject.OBSStudio -e --accept-source-agreements --accept-package-agreements --silent
@@ -59,7 +64,7 @@ if (-not $NoMaps) {
 $sh = New-Object -ComObject WScript.Shell
 # Desktop shortcut for the app; the shortcut's hotkey works system-wide while it is on the desktop.
 $app = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hunt Companion.lnk'))
-$app.TargetPath = "$root\venv\Scripts\pythonw.exe"
+$app.TargetPath = $program
 $app.Arguments = '-m hunt_companion app'
 $app.WorkingDirectory = $root
 $app.IconLocation = "$root\assets\icon.ico"
@@ -69,14 +74,12 @@ $app.Save()
 Write-Host "desktop shortcut 'Hunt Companion' created (Ctrl+Alt+H)"
 
 if (-not $NoStartup) {
-    $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Hunt Companion watcher.lnk'
-    $s = $sh.CreateShortcut($lnk)
-    $s.TargetPath = "$root\venv\Scripts\pythonw.exe"
-    $s.Arguments = '-m hunt_companion watcher'
-    $s.WorkingDirectory = $root
-    $s.Description = 'Hunt Companion: turn NVIDIA Highlights into Shorts'
-    $s.Save()
-    Write-Host "watcher will start at logon ($lnk)"
-    & "$root\scripts\start_watcher.bat"
-    Write-Host "watcher started; log: $env:LOCALAPPDATA\HuntCompanion\logs\watcher.log"
+    # one "Hunt Companion" entry (tray icon + watcher); a start the player switched off stays off
+    $starts = & $vp -c "from hunt_companion.app import startup; print(startup.setup())"
+    if ($LASTEXITCODE -ne 0) { Write-Warning "could not set up the start with Windows; use Settings > App" }
+    if ($starts -eq 'True') {
+        Write-Host "Hunt Companion starts with Windows (Settings > App turns it off)"
+        & "$root\scripts\start_watcher.bat"
+        Write-Host "watcher started; log: $env:LOCALAPPDATA\HuntCompanion\logs\watcher.log"
+    } else { Write-Host "Hunt Companion doesn't start with Windows (Settings > App turns it on)" }
 }

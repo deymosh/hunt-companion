@@ -18,6 +18,11 @@ the release notes are the section below with the same version.
 
 ### Changed
 
+- Hunt Companion is its own program: Task Manager and Startup apps show its name and icon instead
+  of Python.
+- **Start with Windows** is one switch in Settings: a tray icon and the watcher, with no window (and
+  no browser engine in memory) until you open it. It replaces the watcher-only entry, which had
+  no icon. If you had switched that off in Windows, it stays off.
 - About 7 times less CPU while you play: no more `tasklist` every few seconds, a page that rests
   while the app is hidden in the tray, and a watcher that gives way to the game.
 

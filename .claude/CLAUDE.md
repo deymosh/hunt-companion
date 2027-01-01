@@ -17,7 +17,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 
 - `maps.py` (map layer: maps, categories, shared points in `data/map_points.json`, the
   player's points), `config.py` (settings, `config.json`), `gamelog.py` (Game.log parser + archive), `ffmpeg.py`
-  (tool lookup, `NOWIN`, `run`), `paths.py` (checkout paths, `command()` for child processes),
+  (tool lookup, `NOWIN`, `run`), `processes.py` (running programs, low priority), `steam.py` (playtime), `paths.py` (checkout paths, `command()` for child processes),
   `updates.py` (latest GitHub release, changelog sections; `__version__` is in `__init__.py`).
 - `shorts/`: the render pipeline in order: `clips` (names, recordings, marks, grouping) ->
   `align` (audio offsets, OBS track 1) -> `merge` (one video per fight) -> `cuts` (death
@@ -27,7 +27,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - `capture/`: `watcher` (background capture and render queue), `obs` (launch OBS, encoder
   sync), `obs_ws` (obs-websocket v5 client, stdlib), `obs_setup`, `recordings` (manual mode).
 - `app/`: `server` (HTTP handler, window, `main`), `api` (the `App` class behind the API),
-  `records` (favourites, deleted, loadouts), `winshell` (Win32 helpers), `tray`.
+  `records` (favourites, deleted, loadouts), `startup` (start with Windows), `winshell` (Win32 helpers), `tray`.
 - `ui/`: vanilla JS, no build step. `index.html`; `js/` loads as plain scripts sharing one
   global scope (`core` first, one file per tab, `events`, then `main` runs `init()`); `css/`
   files load in number order, which is the cascade: never move a rule to an earlier file.
@@ -48,7 +48,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 
 - Setup: `.\scripts\setup.ps1` (idempotent; `-NoObs`, `-NoStartup`, `-NoMusic`, `-NoItems`, `-NoMaps`).
 - Checks: `venv\Scripts\python.exe -m pytest -q` and `venv\Scripts\python.exe -m ruff check --select F hunt_companion tools tests`.
-- App: `venv\Scripts\pythonw.exe -m hunt_companion app` (`--browser`, `--tray`, `--port`, `--base`).
+- App: `"venv\Scripts\Hunt Companion.exe" -m hunt_companion app` (`--browser`, `--tray`, `--port`, `--base`).
+  The exe is Python under our own name (`launcher/`, built by `scripts\build_launcher.ps1`).
   A second instance with the same `--base` only focuses the running one (mutex); test
   instances use `--base` on a temp folder and their own `--port`.
 - Render: `venv\Scripts\python.exe -m hunt_companion render --dry-run | --only N | --force | --recording ID`.
@@ -67,7 +68,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   "the fix" or session dates; history lives in git. Thresholds cite the measurement
   behind them (see `docs/internals.md`).
 - Every child process on the render path gets `CREATE_NO_WINDOW` (`hs.NOWIN`). The watcher
-  runs under pythonw, and each console child would flash a window.
+  runs without a console, and each console child would flash a window.
 - Settings go through `config` (DEFAULTS, validation, atomic save). CLI flags win over
   `config.json`, and the watcher reloads it on mtime change.
 - JSON state files are written atomically (tmp + `os.replace`).

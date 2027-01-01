@@ -14,6 +14,13 @@ ICON = ROOT / "assets" / "icon.ico"
 TOOLS = ROOT / "tools"
 SCRIPTS = ROOT / "scripts"
 PYTHONW = ROOT / "venv" / "Scripts" / "pythonw.exe"
+LAUNCHER = ROOT / "venv" / "Scripts" / "Hunt Companion.exe"  # launcher/, built by scripts/build_launcher.ps1
+
+
+def program() -> Path:
+    """What starts our windowless processes: our own exe, so Windows shows them as Hunt Companion, or
+    pythonw.exe when it hasn't been built. Both take the same arguments."""
+    return LAUNCHER if LAUNCHER.exists() else PYTHONW
 
 
 def command(name: str, *args: str, python: str | Path | None = None) -> list[str]:

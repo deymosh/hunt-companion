@@ -30,8 +30,9 @@ from hunt_companion import updates
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
-from hunt_companion.paths import PYTHONW, ROOT, SCRIPTS, command
-from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, recycle, reveal, startup_shortcut
+from hunt_companion.paths import ROOT, SCRIPTS, command, program
+from hunt_companion.app import startup
+from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, recycle, reveal
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 
 log = logging.getLogger("app")
@@ -122,6 +123,7 @@ class App:
         self.video_probe: dict[tuple, bool] = {}  # OBS replay -> has a video stream
         self.obs_client = None
         self.window = None
+        self.opener = None  # opens the window the first time (--tray starts without one)
         self.hwnd = 0
         self.tray = None
         self.quitting = False
@@ -897,12 +899,18 @@ class App:
         return {"tracks": out, "folder": str(self.music), "pack": getattr(self, "_pack", None)}
 
     # ---- settings -----------------------------------------------------------------------------
+    def settings(self) -> dict:
+        """The config for the Settings tab, with Windows' answer on whether we start at sign-in: the
+        player can switch that off in Windows, where config.json doesn't hear about it."""
+        cfg = self.cfg
+        cfg["app"]["start_at_logon"] = startup.enabled()
+        return cfg
+
     def save_config(self, body: dict) -> dict:
-        old = self.cfg
         cfg = config.save(body, self.base)
-        if cfg["app"]["start_at_logon"] != old["app"]["start_at_logon"]:
+        if cfg["app"]["start_at_logon"] != startup.enabled():
             try:
-                startup_shortcut(cfg["app"]["start_at_logon"])
+                startup.set_enabled(cfg["app"]["start_at_logon"])
             except Exception as e:
                 log.exception("startup shortcut")
                 return {"config": cfg, "warning": f"could not change the Startup shortcut: {e}"}
@@ -1021,7 +1029,7 @@ class App:
 
     def watcher(self, action: str) -> dict:
         if action == "start":
-            subprocess.Popen(command("watcher", *self.dirs.base_args(), python=PYTHONW),
+            subprocess.Popen(command("watcher", *self.dirs.base_args(), python=program()),
                              cwd=ROOT, creationflags=subprocess.DETACHED_PROCESS)
         elif action == "stop":
             subprocess.run(["cmd", "/c", str(SCRIPTS / "stop_watcher.bat")], capture_output=True, creationflags=NO_WINDOW)
@@ -1045,7 +1053,9 @@ class App:
     # ---- window / tray ------------------------------------------------------------------------
     def focus(self, group: str | None = None):
         w = self.window
-        if w:
+        if not w and self.opener:
+            self.opener(group)
+        elif w:
             try:
                 w.show()
                 w.restore()

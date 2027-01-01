@@ -403,6 +403,23 @@ screen carries them), so the summary page is read from a screenshot.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs
   each refresh against the previous file.
 
+## The program Windows sees (`launcher/`, `app/startup.py`)
+
+- **`venv\Scripts\Hunt Companion.exe`** is pythonw.exe with our name: it loads `python312.dll` (found
+  through `pyvenv.cfg`) and calls `Py_Main` with the arguments it got. Python runs inside it, so
+  `sys.executable` is this exe and every child process (watcher, overlay, renders) is listed as Hunt
+  Companion too. The venv's own pythonw.exe starts a second process; this one doesn't.
+  `scripts\build_launcher.ps1` compiles it with the C# compiler in the .NET Framework that ships with
+  Windows, so nothing is downloaded. Without it, `paths.program()` falls back to pythonw.exe.
+- Processes are still recognised by their command line (`-m hunt_companion watcher`), under either
+  exe name.
+- **Start with Windows** is one shortcut in the Startup folder that runs `app --tray`, which starts
+  the watcher. `--tray` opens no window, so WebView2 isn't loaded until the first time the app is
+  opened (55 MB for the app against 119 MB plus WebView2's own processes).
+- Windows keeps its own switch per entry (`StartupApproved\StartupFolder`, an odd first byte is off).
+  Setup never undoes it; turning the setting on in the app does. Setup also replaces the watcher-only
+  shortcut of 0.1.0, which showed no icon and was listed as Python.
+
 ## Versions and releases (`updates.py`, `scripts/update.ps1`)
 
 - `hunt_companion.__version__` is the version. `CHANGELOG.md` holds one `## [X.Y.Z]`

@@ -10,8 +10,10 @@ The work, in order. Each item names what it needs and the rule it must keep.
    permission and credit; until then those sites are linked to, never copied.
 2. **The first release and an installer.** Versions, the changelog, the release workflow
    and the in-app update are in place (`docs/internals.md`). Cut v0.1.0 once the user
-   agrees, try the update path against v0.1.1, then build an installer (Inno Setup with an
-   embedded Python).
+   agrees, try the update path against v0.1.1, then build an installer (Inno Setup, per user, no
+   admin rights) around `Hunt Companion.exe` with an embedded Python, built by the release
+   workflow. Updates then run the new installer silently. Apply for free open-source code signing
+   (SignPath) so Windows doesn't warn about an unknown publisher, and publish to winget.
 
 3. **Your MMR over time.** The Team Details page after a match shows your stars, and Game.log
    says when it opens (`teamdetails/StateMachine`). Keep only your own row, never another

@@ -21,21 +21,24 @@ function PauseEnd {
     if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }
 }
 
+# pythonw.exe runs the app and watcher when our own exe couldn't be built
+$processNames = "Name = 'Hunt Companion.exe' OR Name = 'python.exe' OR Name = 'pythonw.exe'"
 $script:stopped = $false   # set once the app and watcher are stopped: a failure restarts them
 
 function Restart {
     if ($NoRestart -or -not $script:stopped) { return }
     $script:stopped = $false
-    $pythonw = Join-Path $Root 'venv\Scripts\pythonw.exe'
-    if (-not (Test-Path -LiteralPath $pythonw)) {
-        Write-Host "No Python environment at $pythonw; run scripts\setup.ps1." -ForegroundColor Red
+    $program = Join-Path $Root 'venv\Scripts\Hunt Companion.exe'
+    if (-not (Test-Path -LiteralPath $program)) { $program = Join-Path $Root 'venv\Scripts\pythonw.exe' }
+    if (-not (Test-Path -LiteralPath $program)) {
+        Write-Host "No Python environment at $program; run scripts\setup.ps1." -ForegroundColor Red
         return
     }
-    $running = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
+    $running = @(Get-CimInstance Win32_Process -Filter $processNames |
                  Where-Object { $_.CommandLine -match '-m hunt_companion watcher' })
     if ($running.Count -eq 0) { & (Join-Path $Root 'scripts\start_watcher.bat') }
     Write-Host 'Starting Hunt Companion...'
-    Start-Process -FilePath $pythonw -ArgumentList '-m', 'hunt_companion', 'app' -WorkingDirectory $Root
+    Start-Process -FilePath $program -ArgumentList '-m', 'hunt_companion', 'app' -WorkingDirectory $Root
 }
 
 function Fail([string]$Message) {
@@ -121,12 +124,12 @@ try {
     $script:stopped = $true
     $stopWatcher = Join-Path $Root 'scripts\stop_watcher.bat'
     if (Test-Path -LiteralPath $stopWatcher) { & $stopWatcher }
-    Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
+    Get-CimInstance Win32_Process -Filter $processNames |
         Where-Object { $_.CommandLine -match '-m hunt_companion app' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     $deadline = (Get-Date).AddSeconds(10)
     while ((Get-Date) -lt $deadline) {
-        $alive = @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
+        $alive = @(Get-CimInstance Win32_Process -Filter $processNames |
                    Where-Object { $_.CommandLine -match '-m hunt_companion (app|watcher)' })
         if ($alive.Count -eq 0) { break }
         Start-Sleep -Milliseconds 250

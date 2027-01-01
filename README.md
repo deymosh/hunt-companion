@@ -85,7 +85,7 @@ archive. The app shows it all and lives in the tray.
 | GPU | NVIDIA with Highlights on for automatic clips. On AMD or Intel graphics, whole matches are recorded and you mark the fights (these encoders are untested on real hardware). |
 | Disk | About 2 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
 
-Setup options: `-NoObs` (NVIDIA clips only: Shorts keep the original mix), `-NoStartup` (don't start the watcher at sign-in), `-NoMusic`, `-NoItems`, `-NoMaps`.
+Setup options: `-NoObs` (NVIDIA clips only: Shorts keep the original mix), `-NoStartup` (don't touch the start with Windows), `-NoMusic`, `-NoItems`, `-NoMaps`.
 
 ## Documentation
 

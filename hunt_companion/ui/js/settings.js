@@ -159,7 +159,7 @@ function renderSettings() {
     '<section class="panel settings-panel"><div class="panel-head"><h2>App</h2><p>Window, notifications and updates</p></div>' +
     settingRow("Closing the window keeps Hunt Companion in the tray", "Quit from the tray icon.", switchHtml("app.close_to_tray", c.app.close_to_tray)) +
     settingRow("Notify me when a Short is ready", "Click the notification to open the fight.", switchHtml("app.notify_shorts", c.app.notify_shorts)) +
-    settingRow("Start in the tray when I sign in", "Adds a shortcut to your Startup folder.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
+    settingRow("Start with Windows", "A tray icon and the watcher, without opening the window.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
     settingRow("Check for updates", "Once a day, asks GitHub for the latest release. Nothing about you is sent.", switchHtml("app.check_updates", c.app.check_updates)) +
     '<div id="updateBox">' + updateHtml() + "</div>" +
     "</section>" +

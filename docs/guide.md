@@ -5,7 +5,7 @@ short version; [internals.md](internals.md) explains how it works and why.
 
 ## The app
 
-Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can also run `venv\Scripts\pythonw.exe -m hunt_companion app` from the Hunt Companion folder, or add `--browser` to open it in your browser.
+Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can also run `venv\Scripts\Hunt Companion.exe` in the Hunt Companion folder, or `venv\Scripts\python.exe -m hunt_companion app --browser` to open it in your browser.
 
 - **Clips**: fights grouped by match (map and time from Game.log), with thumbnails, kill and death badges, and the NVIDIA clip. When an OBS replay exists, there's a **Tracks** player that lets you mute each of Game, Discord and Mic and set its volume. Game and Discord play at the NVIDIA clip's loudness (OBS records them quieter). It also has a Short preview, **Render / Re-render** with a layout picker (follow, square, 4:3, stack, fit; keys 1–5), music volume and audio source, a live render log, and "Show in Explorer".
 - The fight list has search and filters (Kills, Has Short, Has tracks, favorites). Kills show as tally marks on the thumbnail; death-only fights are greyed. Players show the frame of the event before you press play.
@@ -19,7 +19,7 @@ Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can 
 - **Settings** (saved in `%LOCALAPPDATA%\HuntCompanion\config.json`, read by the renderer and the watcher): default layout, kill banner on/off, music volume, seconds kept before and after, audio source, when the watcher renders (manual by default; or after Hunt closes, between matches, or right away), removing NVIDIA's copy of each clip, OBS on/off, **Capture** (full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
 - Press **?** for keyboard shortcuts.
 - The status bar at the bottom shows Hunt, the watcher (start/stop), OBS and NVIDIA Highlights. The H mark in the top bar goes back to Clips. The Log drawer shows the end of the watcher log.
-- **Tray icon**: shows whether the watcher runs (dot: green ok, amber needs attention, red stopped), with Open, Start/Stop watcher, folders and Quit. Closing the window keeps the app in the tray. A notification says when a new Short is ready; clicking it opens that fight. Windows 11 puts new tray icons in the overflow (^); drag it to the taskbar to keep it visible. Errors go to `logs\app.log` in the app folder.
+- **Tray icon**: shows whether the watcher runs (dot: green ok, amber needs attention, red stopped), with Open, Start/Stop watcher, folders and Quit. Closing the window keeps the app in the tray. Settings > App > **Start with Windows** puts the icon there and starts the watcher when you sign in, without opening the window; you can also switch it off in Windows (Settings > Apps > Startup), where it is listed as Hunt Companion. A notification says when a new Short is ready; clicking it opens that fight. Windows 11 puts new tray icons in the overflow (^); drag it to the taskbar to keep it visible. Errors go to `logs\app.log` in the app folder.
 
 The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder shown in a WebView2 window (pywebview). It only answers requests from itself. Capture keeps running when the app is closed, because the watcher is a separate process.
 

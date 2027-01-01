@@ -5,8 +5,8 @@ pywebview. The capture watcher is a separate background process, so capture keep
 app closed; the app only shows and controls it. A tray icon shows whether the watcher runs, and a
 toast says when a new Short is ready.
 
-  venv\\Scripts\\pythonw.exe -m hunt_companion app            # normal (desktop shortcut, Ctrl+Alt+H)
-  venv\\Scripts\\pythonw.exe -m hunt_companion app --tray     # start hidden in the tray (logon)
+  "venv\\Scripts\\Hunt Companion.exe"                              # normal (desktop shortcut, Ctrl+Alt+H)
+  "venv\\Scripts\\Hunt Companion.exe" -m hunt_companion app --tray  # only the tray icon (at sign-in)
   venv\\Scripts\\python.exe  -m hunt_companion app --browser  # open in the default browser instead
 Errors go to %LOCALAPPDATA%\\HuntCompanion\\logs\\app.log (appdirs).
 """
@@ -133,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             a = self.app
             routes = {"/api/status": a.status, "/api/groups": a.groups, "/api/matches": a.match_stats,
-                      "/api/config": lambda: {"config": a.cfg, "defaults": config.DEFAULTS,
+                      "/api/config": lambda: {"config": a.settings(), "defaults": config.DEFAULTS,
                                               "choices": {f"{s}.{k}": v for (s, k), v in config.CHOICES.items()}},
                       "/api/disk": lambda: a.disk.value or a._disk(), "/api/music": a.music_list,
                       "/api/recordings": a.recording_list, "/api/items": a.items, "/api/loadouts": a.loadouts,
@@ -218,7 +218,7 @@ def main():
     ap.add_argument("--base", type=Path, help="one folder holding everything (test instances); default: "
                                               "Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion")
     ap.add_argument("--browser", action="store_true", help="open in the default browser instead of a window")
-    ap.add_argument("--tray", action="store_true", help="start hidden in the tray (used at logon)")
+    ap.add_argument("--tray", action="store_true", help="only the tray icon, and the watcher (used at sign-in)")
     ap.add_argument("--port", type=int, default=0, help="0 = any free port")
     ap.add_argument("--no-window", action="store_true", help=argparse.SUPPRESS)  # server only (testing)
     a = ap.parse_args()
@@ -229,6 +229,8 @@ def main():
     port_file.parent.mkdir(parents=True, exist_ok=True)
     ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\hunt-companion-app")
     if ctypes.windll.kernel32.GetLastError() == 183 and port_file.exists():  # already open: bring it up
+        if a.tray:
+            return
         try:
             port = int(port_file.read_text())
             urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/focus", b"{}",
@@ -259,18 +261,29 @@ def main():
     app.tray = tray.Tray(str(ICON), "Hunt Companion", app.tray_menu, lambda: app.focus(),
                             on_balloon=lambda gid: app.focus(gid)).start()
     threading.Thread(target=app.background, daemon=True, name="background").start()
+    if a.tray and not app.watcher_running():
+        app.watcher("start")
 
     if not a.browser:
-        try:
+        from importlib.util import find_spec
+        if find_spec("webview"):
+            if a.tray:  # only the tray icon until it is opened: no WebView2 while Hunt is played
+                opened, page = threading.Event(), {"url": url}
+
+                def first_open(group=None):
+                    if group:
+                        page["url"] = f"{url}#group={urllib.parse.quote(group)}"
+                    opened.set()
+
+                app.opener = first_open
+                opened.wait()  # Quit in the tray ends the process from here (App.quit)
+                url = page["url"]
             import webview
-        except ImportError:
-            webview = None
-        if webview:
             win = webview.create_window("Hunt Companion", url, width=1440, height=900, min_size=(1100, 700),
-                                        background_color="#0f0d0b", hidden=a.tray)
+                                        background_color="#0f0d0b")
             app.window = win
 
-            def before_show():  # runs on the GUI thread just before the first Show(), also for --tray
+            def before_show():  # runs on the GUI thread just before the first Show()
                 try:
                     center_window(int(win.native.Handle.ToInt64()))
                 except Exception:
@@ -290,7 +303,7 @@ def main():
                 return False
 
             win.events.before_show += before_show
-            win.events.shown += on_shown  # a hidden (--tray) window fires it on its first show()
+            win.events.shown += on_shown
             win.events.closing += on_closing
             webview.start(icon=str(ICON))
             app.quitting = True

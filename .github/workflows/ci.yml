@@ -31,6 +31,10 @@ jobs:
       - name: Check the commands start
         run: python -m hunt_companion render --help
 
+      - name: Build the launcher
+        shell: powershell
+        run: .\scripts\build_launcher.ps1 -Out "$env:RUNNER_TEMP\Hunt Companion.exe"
+
       - name: Run tests
         run: python -m pytest -q
 
