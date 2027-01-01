@@ -493,7 +493,7 @@ def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Mat
             raw = [m.to_json() for m in parse_file(p)]
         new[key] = raw
         out += [Match.from_json(r) for r in raw]
-    if cache:
+    if cache and new != old:
         try:
             _atomic_write(cache, json.dumps(new))
         except OSError:

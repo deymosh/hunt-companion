@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from hunt_companion import appdirs
+from hunt_companion import appdirs, processes
 from hunt_companion.capture import obs as oc
 
 BUFFER_DIR = appdirs.MEDIA_ROOT / "obs_buffer"  # video: stays with the clips, not in the app root
@@ -43,13 +43,13 @@ DISCORD_WINDOW = encode_window("Discord", "Chrome_WidgetWin_1", oc.DISCORD_EXE)
 
 
 def close_obs() -> None:
-    if not oc.process_running("obs64.exe"):
+    if not processes.running("obs64.exe"):
         return
     print("closing OBS ...")
     subprocess.run(["taskkill", "/IM", "obs64.exe"], capture_output=True)  # WM_CLOSE first
     for _ in range(20):
         time.sleep(1)
-        if not oc.process_running("obs64.exe"):
+        if not processes.running("obs64.exe"):
             return
     # Minimised to tray, OBS ignores WM_CLOSE. Force it only if nothing is being recorded.
     cl = oc.connect()

@@ -36,7 +36,7 @@ from pathlib import Path
 
 from hunt_companion import config
 from hunt_companion.paths import ROOT
-from hunt_companion import appdirs, gamelog, summary
+from hunt_companion import appdirs, gamelog, processes, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
 from hunt_companion.shorts import FFMPEG, NAME_RE, NOWIN
@@ -290,7 +290,7 @@ class Watcher:
         """Keep our own match record + compressed log copies (Hunt rotates and deletes its logs)."""
         def work():
             try:
-                gamelog.all_matches(self.a.dirs.work / "_watcher_log_cache.json", self.a.dirs.data)
+                gamelog.all_matches(self.a.dirs.log_cache, self.a.dirs.data)
             except Exception as e:
                 log.warning("match archive: %s", e)
         threading.Thread(target=work, daemon=True).start()
@@ -860,6 +860,8 @@ class Watcher:
         log.info("watching %s", self.a.watch_dir)
         log.info("output    %s (app files in %s)", self.a.dirs.media, self.a.dirs.app)
         self.run_step("backfill scan", self.scan, True)
+        if not processes.running(oc.HUNT_EXE):
+            self.archive_matches()  # after an update this reads every log again: do it before Hunt starts
         last_game = 0.0
         while True:
             now = time.time()
@@ -871,7 +873,7 @@ class Watcher:
                 last_game = now
                 self.run_step("settings", self.reload_config)
                 try:
-                    on = self.a.assume_game or oc.process_running(oc.HUNT_EXE)
+                    on = self.a.assume_game or processes.running(oc.HUNT_EXE)
                 except Exception as e:
                     self.step_failed("Hunt process", e)
                     on = None
@@ -932,6 +934,7 @@ def main():
     if not single_instance():
         log.info("watcher already running - exiting")
         return
+    processes.stay_out_of_the_way()
     try:
         Watcher(a).run()
     except KeyboardInterrupt:

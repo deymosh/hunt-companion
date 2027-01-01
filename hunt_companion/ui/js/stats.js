@@ -14,7 +14,7 @@ function scheduleStatsPoll(delay) {
   polls.statsTimer = window.setTimeout(function () {
     polls.statsTimer = null;
     fetchMatches();
-  }, delay);
+  }, pollDelay(delay));
 }
 
 async function fetchMatches() {

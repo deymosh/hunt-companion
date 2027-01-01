@@ -20,11 +20,6 @@ AUMID = "HuntCompanion.App"  # taskbar grouping + toast identity
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 
-def processes() -> set[str]:
-    r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
-    return {line.split('","')[0].strip('"').lower() for line in r.stdout.splitlines() if line}
-
 def mutex_exists(name: str) -> bool:
     h = ctypes.windll.kernel32.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
     if h:

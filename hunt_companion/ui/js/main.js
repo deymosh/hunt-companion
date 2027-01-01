@@ -44,6 +44,8 @@ function init() {
   els.statsView.addEventListener("pointerover", onWatchOver);
   els.statsView.addEventListener("pointerout", onWatchOver);
 
+  document.addEventListener("visibilitychange", onVisibility);
+
   window.addEventListener("beforeunload", function (e) {
     if (configUnsaved()) e.preventDefault();
   });

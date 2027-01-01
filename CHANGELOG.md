@@ -16,6 +16,11 @@ the release notes are the section below with the same version.
   bounty, busiest night and more).
 - **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
 
+### Changed
+
+- About 7 times less CPU while you play: no more `tasklist` every few seconds, a page that rests
+  while the app is hidden in the tray, and a watcher that gives way to the game.
+
 ### Fixed
 
 - The shooting range no longer counts as a match, or as a death.

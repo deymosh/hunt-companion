@@ -178,6 +178,29 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   `raw\` holds a file of the same size (permanently: the clip itself stays in `raw\`). A clip
   deleted in the app has no copy in `raw\`, so its NVIDIA file is never touched.
 
+## Cost while you play (`processes.py`)
+
+The companion runs while Hunt does, so everything periodic is measured. CPU time over one minute on
+a 12-core desktop (i7-12700KF), nothing happening:
+
+| | CPU s per minute |
+|---|---|
+| Watcher (the process check every 5 s, folder scan and timers every 0.5 s) | 0.12 |
+| App hidden in the tray, WebView2 loaded | 0.56 |
+| Overlay with the counter on, redrawn once a second | 0.22 |
+
+- **Process checks** use a Toolhelp snapshot (5 ms). `tasklist` took 108 ms and two new processes each
+  time; with it the hidden app used 4.39 s per minute and the watcher 0.34.
+- **Priority.** The watcher runs below normal priority and in Windows' efficiency mode (EcoQoS).
+  Its children inherit the priority but not the efficiency mode (checked with
+  `GetProcessInformation`), so OBS is started at normal priority on purpose: below it, it would drop frames.
+- **Hidden page.** In the tray `document.hidden` is true and the page polls 20 times less often: one
+  status request in 60 s. Showing the window refreshes at once.
+- **Old logs** are read again only when `CACHE_VERSION` changes (30 to 40 s of CPU for 153 logs). The app and
+  the watcher share one cache (`Dirs.log_cache`), and the watcher fills it when it starts without
+  Hunt, so that read doesn't land in a match.
+- Not measured here: what OBS itself costs the GPU during a match.
+
 ## Post-match summary (`summary.py`, `capture/ocr.py`, `capture/hotkey.py`)
 
 Game.log never logs XP, Hunt Dollars or kills (no line in the 13 minutes around a summary

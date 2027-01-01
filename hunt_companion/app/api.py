@@ -21,6 +21,7 @@ from hunt_companion import __version__
 from hunt_companion import appdirs, config
 from hunt_companion import gamelog
 from hunt_companion import maps
+from hunt_companion import processes
 from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion import stats
@@ -30,7 +31,7 @@ from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
 from hunt_companion.paths import PYTHONW, ROOT, SCRIPTS, command
-from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, processes, recycle, reveal, startup_shortcut
+from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, recycle, reveal, startup_shortcut
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 
 log = logging.getLogger("app")
@@ -95,12 +96,12 @@ class App:
         self.raw, self.shorts, self.work, self.music = dirs.raw, dirs.shorts, dirs.work, dirs.music
         self.cache = dirs.app_cache
         self.cache.mkdir(parents=True, exist_ok=True)
-        self.procs = Cached(processes, 2.0, set(), name="tasklist")
+        self.procs = Cached(processes.names, 2.0, set(), name="processes")
         self.obs = Cached(self._obs_status, 3.0, {"connected": False, "replay_active": False, "profile": None},
                           background=True, name="obs status")
         self.nvidia = Cached(self._nvidia_status, 30.0, {"highlights_enabled": None}, background=True,
                              name="nvidia status")
-        self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json", dirs.data), 30.0, [], name="Game.log")
+        self.matches = Cached(lambda: gamelog.all_matches(dirs.log_cache, dirs.data), 30.0, [], name="Game.log")
         self.recordings = Cached(self._recordings, 10.0, [], name="recordings")
         self.window_type = Cached(gamelog.hunt_window_type, 5.0, None, name="game.cfg")
         self.steam_minutes = Cached(steam.playtime_minutes, 300.0, None, name="steam playtime")
