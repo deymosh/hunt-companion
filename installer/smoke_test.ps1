@@ -16,7 +16,7 @@ function Wait-For([scriptblock]$Test, [int]$Seconds = 40) {
     for ($i = 0; $i -lt $Seconds * 2; $i++) { try { if (& $Test) { return $true } } catch { }; Start-Sleep -Milliseconds 500 }
     return $false
 }
-function Install([string[]]$More) {
+function Install([string[]]$More = @()) {
     $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TOOLS=0', "/LOG=$work\setup.log") + $More)
     if ($p.ExitCode -ne 0) { Get-Content "$work\setup.log" -Tail 60; throw "the installer ended with $($p.ExitCode)" }
 }
