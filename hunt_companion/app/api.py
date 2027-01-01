@@ -474,9 +474,7 @@ class App:
     def generate(self, out: Path, cmd: list[str]) -> Path | None:
         if out.exists():
             return out
-        with self.gen_lock:
-            lock = self.gen_locks.setdefault(str(out), threading.Lock())
-        with lock:
+        with self.file_lock(out):
             if not out.exists():
                 out.parent.mkdir(parents=True, exist_ok=True)
                 tmp = out.with_name("tmp_" + out.name)
@@ -523,10 +521,19 @@ class App:
             self.video_probe[key] = bool(r.stdout.strip())
         return self.video_probe[key]
 
+    def file_lock(self, out: Path) -> threading.Lock:
+        """One lock per cached file: the page asks for a clip's tracks and its level all at once."""
+        with self.gen_lock:
+            return self.gen_locks.setdefault(str(out), threading.Lock())
+
     def obs_clip_info(self, stem: str, src: Path) -> dict | None:
         """Where the NVIDIA clip starts inside its OBS replay, its duration, the alignment's correlation
         and the level gain (align.mix_gain), cached per replay."""
         f = self.cache / "obs" / stem / "offset.json"
+        with self.file_lock(f):
+            return self._obs_clip_info(f, stem, src)
+
+    def _obs_clip_info(self, f: Path, stem: str, src: Path) -> dict | None:
         try:
             d = json.loads(f.read_text("utf-8"))
             if {"offset", "dur", "gain"} <= d.keys():

@@ -40,6 +40,7 @@ the release notes are the section below with the same version.
 
 ### Fixed
 
+- One of a clip's tracks could show as unavailable the first time you opened Tracks.
 - A page could load without one of its scripts while the app was busy reading logs.
 - The shooting range no longer counts as a match, or as a death.
 - Nights when no clips were saved no longer count as 0 kills and 0 deaths, and Stats says when
