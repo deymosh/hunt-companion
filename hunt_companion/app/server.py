@@ -39,6 +39,9 @@ log = logging.getLogger("app")
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # Connections that may wait to be accepted. A page asks for about 25 files at once, and with the
+    # default (5) Windows refused 33 of 320 requests while the app was busy, which left a page broken.
+    request_queue_size = 128
 
     def handle_error(self, request, client_address):
         """A browser hanging up mid-request (a closed window, a seek in a video) is normal and logs
