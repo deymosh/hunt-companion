@@ -1,12 +1,11 @@
 # One-time setup (safe to re-run): ffmpeg, Python 3.12 venv, Hunt Companion.exe, OBS + its
 # configuration, the shortcuts and the start with Windows.
 #   .\scripts\setup.ps1              everything
-#   .\scripts\setup.ps1 -NoObs       skip installing/configuring OBS (NVIDIA clips only: Shorts keep the original mix)
+#   .\scripts\setup.ps1 -NoObs       skip installing/configuring OBS (NVIDIA clips only, with voices)
 #   .\scripts\setup.ps1 -NoStartup   leave the start with Windows as it is, and don't start the watcher now
-#   .\scripts\setup.ps1 -NoMusic     skip the copyright-safe starter music pack (~42 MB, tools\music_pack.py)
 #   .\scripts\setup.ps1 -NoItems     skip the item/price list from huntshowdown.wiki.gg (tools\hunt_items.py)
 #   .\scripts\setup.ps1 -NoMaps      skip the blank map images from huntshowdown.wiki.gg (~25 MB, tools\map_images.py)
-param([switch]$NoObs, [switch]$NoStartup, [switch]$NoMusic, [switch]$NoItems, [switch]$NoMaps)
+param([switch]$NoObs, [switch]$NoStartup, [switch]$NoItems, [switch]$NoMaps)
 $ErrorActionPreference = 'Stop'   # cmdlets only: native programs report through $LASTEXITCODE
 $root = Split-Path -Parent $PSScriptRoot   # the checkout (this script lives in scripts\)
 Set-Location -LiteralPath $root            # python -m hunt_companion needs the checkout as working folder
@@ -48,10 +47,6 @@ if (-not $NoObs) {
 
 # Optional data. Both are idempotent (existing files are kept / the wiki cache is reused) and a
 # network failure only warns: the app works without them and has buttons to retry later.
-if (-not $NoMusic) {
-    & $vp "$root\tools\music_pack.py"
-    if ($LASTEXITCODE -ne 0) { Write-Warning "music pack incomplete; re-run tools\music_pack.py later" }
-}
 if (-not $NoItems) {
     & $vp "$root\tools\hunt_items.py"
     if ($LASTEXITCODE -ne 0) { Write-Warning "item list not updated; re-run tools\hunt_items.py later" }
@@ -69,7 +64,7 @@ $app.Arguments = '-m hunt_companion app'
 $app.WorkingDirectory = $root
 $app.IconLocation = "$root\assets\icon.ico"
 $app.Hotkey = 'CTRL+ALT+H'
-$app.Description = 'Hunt Companion: clips, tracks and Shorts'
+$app.Description = 'Hunt Companion: match history, stats and fights'
 $app.Save()
 Write-Host "desktop shortcut 'Hunt Companion' created (Ctrl+Alt+H)"
 

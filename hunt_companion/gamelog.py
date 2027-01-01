@@ -295,7 +295,7 @@ def death_clips(events: list[tuple[datetime, int]], matches: list[Match],
     language of NVIDIA's event text. NVIDIA only clips kills and deaths, so a clip is a death when a
     death screen opened at its time, else a kill. Each death screen claims one clip; in a trade
     (several clips in its window) _trade_rank picks it, with says_kill (the clip name reads as a
-    kill, shorts.clips.name_is_kill) as its first hint.
+    kill, fights.clips.name_is_kill) as its first hint.
     True = death, False = kill, None = no finished match covers the clip (an unfinished or alt-F4'd
     match may not have logged the death screen yet; the caller falls back to the clip name)."""
     out: list[bool | None] = [None] * len(events)

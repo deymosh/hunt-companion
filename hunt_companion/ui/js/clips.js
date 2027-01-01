@@ -1,4 +1,4 @@
-/* Clips tab: the fight list, the fight header, the clip/Tracks player, the Short preview and the Render panel. */
+/* Clips tab: the fight list, the fight header, the clip/Tracks player and Copy clip. */
 "use strict";
 
 /* ---------- sidebar ---------- */
@@ -24,13 +24,6 @@ function groupBadges(group) {
         "tracks</span>"
     );
   }
-  if (group.short && group.short.url) {
-    parts.push(
-      '<span class="badge feature short" title="Short rendered">' +
-        ICONS.short +
-        "short</span>"
-    );
-  }
   return parts.join("");
 }
 
@@ -39,9 +32,6 @@ function groupMatches(group) {
   switch (state.filter) {
     case "kills":
       if (!(Number(group.kills) > 0)) return false;
-      break;
-    case "short":
-      if (!group.short) return false;
       break;
     case "tracks":
       if (!groupHasObs(group)) return false;
@@ -60,7 +50,6 @@ function groupMatches(group) {
     group.match ? group.match.map_name : "",
     d ? formatTime(group.time) + " " + formatDateLong(group.time) + " " + DAYS_SHORT[d.getDay()] + " " + MONTHS_SHORT[d.getMonth()] : "",
     Number(group.kills) > 0 ? "kill kills" : "death died",
-    group.short ? "short" : "",
     groupHasObs(group) ? "tracks obs" : ""
   ].join(" ").toLowerCase();
   return q.split(/\s+/).every(function (word) {
@@ -99,7 +88,6 @@ function cardBadges(group) {
   if (kills > 0) parts.push('<span class="badge kill">' + kills + " " + plural(kills, "kill") + "</span>");
   if (deaths > 0) parts.push('<span class="badge death">' + (deaths === 1 ? "died" : deaths + " deaths") + "</span>");
   if (groupHasObs(group)) parts.push('<span class="badge feature" title="Separate OBS audio tracks">' + ICONS.tracks + "tracks</span>");
-  if (group.short && group.short.url) parts.push('<span class="badge feature short" title="Short rendered">' + ICONS.short + "Short</span>");
   return parts.join("");
 }
 
@@ -313,9 +301,7 @@ function emptyStateHtml(variant) {
     return (
       '<div class="skel-detail" aria-busy="true" aria-label="Loading fights">' +
       '<div class="skel skel-head"></div>' +
-      '<div class="skel-detail-grid"><div class="skel"></div>' +
-      '<div style="display:flex;flex-direction:column;gap:14px"><div class="skel" style="flex:1.4"></div>' +
-      '<div class="skel" style="flex:1"></div></div></div></div>'
+      '<div class="skel"></div></div>'
     );
   }
   if (variant === "offline") {
@@ -347,7 +333,7 @@ function renderEmptyState(variant) {
   if (state.emptyVariant === sig) return;
   state.emptyVariant = sig;
   cleanupSource();
-  state.detail = { groupId: null, sourceSig: null, shortSig: null };
+  state.detail = { groupId: null, sourceSig: null };
   els.detail.innerHTML = emptyStateHtml(variant);
 }
 
@@ -363,28 +349,16 @@ function renderDetail() {
     cleanupSource();
     state.activeClipIdx = 0;
     state.activeMode = "nvidia";
-    state.detail = { groupId: group.id, sourceSig: null, shortSig: null };
+    state.detail = { groupId: group.id, sourceSig: null };
     els.detail.innerHTML =
       '<div class="detail-head" id="detailHead"></div>' +
-      '<div class="detail-grid">' +
-      '<section class="panel source-panel" id="sourcePanel" aria-label="Source clip"></section>' +
-      '<div class="right-col">' +
-      '<section class="panel short-panel" id="shortPanel" aria-label="Short"></section>' +
-      '<section class="panel render-panel" id="renderPanel" aria-label="Render settings"></section>' +
-      "</div></div>";
+      '<section class="panel source-panel" id="sourcePanel" aria-label="Clip"></section>';
     updateDetailHeader(group);
     buildSource(group);
-    buildShort(group);
-    buildRender(group);
   } else {
     updateDetailHeader(group);
-    updateShort(group);
     if (sourceSig(group) !== state.detail.sourceSig) buildSource(group);
-    syncRenderGroupBits(group);
   }
-
-  renderJobArea();
-  syncRenderButton();
 }
 
 function updateDetailHeader(group) {
@@ -392,18 +366,12 @@ function updateDetailHeader(group) {
   if (!head) return;
   const clips = Array.isArray(group.clips) ? group.clips : [];
   const notes = [clips.length + " " + plural(clips.length, "clip"), formatBytes(group.size)];
-  if (!group.short) {
-    /* no Short: the old render's audio note would be stale */
-  } else if (group.audio_source === "obs") notes.push("Short uses the OBS game track");
-  else if (group.audio_source === "music") notes.push("Short has music only");
-  else if (group.audio_source === "demucs") notes.push("Short has voices removed");
-  else if (group.audio_source === "mix") notes.push("Short keeps the original mix");
   const m = group.match;
   const matchLine = m
     ? '<p class="match-line"><strong>' + escapeHtml(m.map_name) + "</strong><span>match from " +
       escapeHtml(formatTime(m.start)) + (m.end ? " to " + escapeHtml(formatTime(m.end)) : "") + "</span></p>"
     : '<p class="match-line"><span>Not inside a match in Game.log</span></p>';
-  const sig = JSON.stringify([group.id, group.favorite, !!group.short, notes, m && m.id, state.menuOpen, group.weapon || "", !!lo.data]);
+  const sig = JSON.stringify([group.id, group.favorite, notes, m && m.id, group.weapon || "", !!lo.data, copyButtonHtml(group)]);
   if (head.dataset.sig === sig) return;
   head.dataset.sig = sig;
 
@@ -414,20 +382,12 @@ function updateDetailHeader(group) {
     '<span class="detail-date">' + escapeHtml(formatDateLong(group.time)) + "</span></h1>" +
     '<div class="detail-badges">' + groupBadges(group) + fightWeaponHtml(group) + "</div></div>" +
     '<div class="detail-aside">' +
-    '<div class="head-actions">' +
+    '<div class="head-actions">' + copyButtonHtml(group) +
     '<button type="button" class="icon-btn fav-btn" data-action="favorite" aria-pressed="' +
     (group.favorite ? "true" : "false") + '" title="' + (group.favorite ? "Remove from favorites" : "Add to favorites") +
     ' (F)" aria-label="Favorite">' + (group.favorite ? ICONS.starFilled : ICONS.star) + "</button>" +
-    '<div class="menu-wrap"><button type="button" class="icon-btn head-btn" data-action="delete-menu" aria-haspopup="menu" aria-label="Delete…" title="Delete… (Del)" aria-expanded="' +
-    (state.menuOpen ? "true" : "false") + '">' + ICONS.trash + "</button>" +
-    (state.menuOpen
-      ? '<div class="menu" role="menu">' +
-        '<button type="button" role="menuitem" data-action="delete-short"' + (group.short ? "" : " disabled") +
-        ">Delete the Short<span class=\"menu-note\">Keeps the clips, so you can render it again</span></button>" +
-        '<button type="button" role="menuitem" class="danger" data-action="delete-fight">Delete the whole fight' +
-        '<span class="menu-note">Clips, OBS replays and the Short go to the Recycle Bin</span></button></div>'
-      : "") +
-    "</div></div>" +
+    '<button type="button" class="icon-btn head-btn" data-action="delete-fight" aria-label="Delete the fight" title="Delete the fight… (Del)">' +
+    ICONS.trash + "</button></div>" +
     '<span class="aside-note">' + escapeHtml(notes.join(", ")) + "</span>" +
     '<span class="group-id" title="Fight id">' + escapeHtml(group.id) + "</span>" +
     "</div>";
@@ -614,7 +574,7 @@ function buildSource(group) {
     "</span>" +
     '<div class="media-overlay" data-overlay="source" hidden>' +
     "<strong>Clip preview unavailable</strong>" +
-    "<span>The file may still render. Check that it exists on disk.</span>" +
+    "<span>Check that the file still exists on disk.</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-action="retry-source">Try again</button>' +
     "</div></div>" +
     tracksHtml +
@@ -925,388 +885,42 @@ function toggleTrackMute(index) {
   }
 }
 
-/* ---------- short panel ---------- */
+/* ---------- copy a small clip for a chat ---------- */
 
-function shortUrl(short) {
-  const base = String(short.url || "");
-  let url = appendQuery(base, "v=" + encodeURIComponent(short.mtime || "0"));
-  if (state.shortRetry) url = appendQuery(url, "r=" + state.shortRetry);
-  return url;
+function copyButtonHtml(group) {
+  const mine = state.copy && state.copy.group === group.id ? state.copy : null;
+  const running = !!(state.copy && state.copy.state === "running");
+  return '<button type="button" class="btn btn-primary copy-clip" data-action="copy-clip"' + (running ? ' disabled aria-busy="true"' : "") +
+    ' title="A clip under 10 MB on the clipboard, ready to paste in Discord (Ctrl+C)">' +
+    (running && mine ? '<span class="spinner" aria-hidden="true"></span>Making the clip…' : ICONS.copy + "Copy clip") + "</button>";
 }
 
-function buildShort(group) {
-  const panel = document.getElementById("shortPanel");
-  if (!panel || !group) return;
-  const short = group.short && group.short.url ? group.short : null;
-  state.detail.shortSig = shortSig(group);
-
-  let stage;
-  if (short) {
-    stage =
-      '<div class="short-stage">' +
-      '<video id="shortVideo" class="short-video" controls preload="metadata" src="' +
-      escapeHtml(shortUrl(short)) +
-      '"' + (short.poster_url ? ' poster="' + escapeHtml(short.poster_url) + '"' : "") + "></video>" +
-      '<div class="media-overlay" data-overlay="short" hidden>' +
-      "<strong>Short preview unavailable</strong>" +
-      "<span>The file may have moved. Render again to rebuild it.</span>" +
-      '<button type="button" class="btn btn-ghost btn-sm" data-action="retry-short">Try again</button>' +
-      "</div></div>";
-  } else {
-    stage =
-      '<div class="short-stage"><div class="short-empty">' +
-      ICONS.shortLarge +
-      "<p>Not rendered yet</p>" +
-      "<span>Pick a layout below, then render the short.</span>" +
-      "</div></div>";
-  }
-
-  const layoutName = group.layout ? LAYOUT_LABELS[group.layout] || group.layout : null;
-  const meta = short
-    ? '<div class="short-meta"><span>' +
-      escapeHtml(formatStamp(short.mtime)) +
-      "</span><span>" +
-      escapeHtml(formatBytes(short.size)) +
-      "</span>" +
-      (layoutName ? "<span>" + escapeHtml(layoutName) + " layout</span>" : "") +
-      (group.music ? '<span title="' + escapeHtml(group.music) + '">with music</span>' : "<span>no music</span>") +
-      "</div>" +
-      (group.music_credit
-        ? '<div class="music-credit"><span>The track needs this credit in the video description.</span>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-action="copy-credit" data-text="' +
-          escapeHtml(group.music_credit) + '" title="' + escapeHtml(group.music_credit) + '">Copy credit</button></div>'
-        : "")
-    : '<div class="short-meta"><span>No Short for this fight yet</span></div>';
-
-  panel.innerHTML =
-    '<div class="panel-head"><h2>Short</h2><span class="chip">1080 × 1920</span></div>' +
-    '<div class="short-stage-wrap">' +
-    stage +
-    "</div>" +
-    meta +
-    '<div class="short-actions">' +
-    '<button type="button" class="btn btn-primary btn-sm render-trigger" data-action="render" title="Render with the settings below (R)">' +
-    (short ? "Re-render" : "Render") + "</button>" +
-    '<button type="button" class="btn btn-ghost btn-sm" data-action="open-short"' +
-    (short ? "" : " disabled") +
-    ' title="Show in Explorer (E)">Show in Explorer</button></div>';
-
-  if (short) {
-    const video = document.getElementById("shortVideo");
-    const overlay = panel.querySelector('[data-overlay="short"]');
-    if (video) {
-      video.addEventListener("error", function () {
-        if (overlay) overlay.hidden = false;
-      });
-      video.addEventListener("loadeddata", function () {
-        if (overlay) overlay.hidden = true;
-      });
-    }
-  }
-}
-
-function updateShort(group) {
-  if (shortSig(group) === state.detail.shortSig) return;
-  buildShort(group);
-  syncRenderButton();
-}
-
-/* ---------- render panel ---------- */
-
-function layoutTile(layout) {
-  const label = LAYOUT_LABELS[layout] || layout;
-  return (
-    '<button type="button" class="layout-tile" role="radio" aria-checked="' +
-    (state.layout === layout ? "true" : "false") +
-    '" data-action="layout" data-layout="' +
-    escapeHtml(layout) +
-    '" title="' +
-    escapeHtml(label) +
-    '">' +
-    '<span class="layout-frame" aria-hidden="true"><span class="layout-block"></span></span>' +
-    '<span class="layout-name">' +
-    escapeHtml(label) +
-    "</span></button>"
-  );
-}
-
-function buildRender(group) {
-  const panel = document.getElementById("renderPanel");
-  if (!panel) return;
-  if (!state.layouts.includes(state.layout)) state.layout = state.layouts[0] || "square";
-
-  panel.innerHTML =
-    '<div class="panel-head"><h2>Render</h2><span class="chip">9:16 · MP4</span></div>' +
-    '<div class="render-body">' +
-    '<div class="field">' +
-    '<span class="field-label" id="layoutLabel">Layout</span>' +
-    '<div class="layout-picker" role="radiogroup" aria-labelledby="layoutLabel">' +
-    state.layouts.map(layoutTile).join("") +
-    "</div></div>" +
-    '<div class="field">' +
-    '<div class="field-row"><label for="musicVol">Music volume</label>' +
-    '<span class="field-value" id="musicVolValue">' +
-    Math.round(clamp01(state.musicVol) * 100) +
-    "%</span></div>" +
-    '<input id="musicVol" type="range" min="0" max="1" step="0.01" value="' +
-    clamp01(state.musicVol) +
-    '" data-range="music" aria-label="Music volume">' +
-    "</div>" +
-    '<div class="field">' +
-    '<label for="audioSelect">Audio</label>' +
-    '<div class="select-wrap"><select id="audioSelect" data-select="audio">' +
-    '<option value="auto">Auto (OBS game track, else original mix)</option>' +
-    '<option value="music">Music only</option>' +
-    '<option value="keep">Original mix, with voices</option>' +
-    "</select></div>" +
-    '<p class="hint" id="audioHint"></p>' +
-    "</div>" +
-    '<button type="button" class="btn btn-primary render-btn" id="renderBtn" data-action="render">Render</button>' +
-    '<p class="inline-error" id="renderError" hidden></p>' +
-    '<div id="jobArea"></div>' +
-    "</div>";
-
-  const select = document.getElementById("audioSelect");
-  if (select) {
-    select.value = state.audio === "music" || state.audio === "keep" ? state.audio : "auto";
-  }
-  const hint = document.getElementById("audioHint");
-  if (hint) hint.textContent = audioHintText(group);
-  syncRenderButton();
-  renderJobArea();
-}
-
-function syncRenderGroupBits(group) {
-  const panel = document.getElementById("renderPanel");
-  if (!panel) return;
-  const select = document.getElementById("audioSelect");
-  if (select) {
-    const wanted = state.audio === "music" || state.audio === "keep" ? state.audio : "auto";
-    if (select.value !== wanted) select.value = wanted;
-  }
-  const hint = document.getElementById("audioHint");
-  if (hint) hint.textContent = audioHintText(group);
-  Array.prototype.forEach.call(panel.querySelectorAll(".layout-tile"), function (tile) {
-    tile.setAttribute(
-      "aria-checked",
-      tile.dataset.layout === state.layout ? "true" : "false"
-    );
-  });
-  syncRenderButton();
-}
-
-function audioHintText(group) {
-  if (state.audio === "keep") {
-    return "Keeps NVIDIA's mix: the game with Discord and your mic. For when the callouts are the point.";
-  }
-  if (state.audio === "music") {
-    return "Mutes the game: the Short has the music alone.";
-  }
-  if (group && (group.audio_source === "obs" || groupHasObs(group))) {
-    return "Uses the OBS game track: the game sound, no voices.";
-  }
-  return "No OBS replay for this fight, so the Short keeps NVIDIA's mix, voices included. Pick Music only to leave them out.";
-}
-
-function syncRenderButton() {
+async function copyClip() {
   const group = currentGroup();
-  const jobRunning = !!(state.job && state.job.state === "running");
-  const busy = state.renderBusy || jobRunning;
-  Array.prototype.forEach.call(document.querySelectorAll("#renderBtn, .render-trigger"), function (button) {
-    button.disabled = busy || !group;
-    if (state.renderBusy) button.textContent = "Starting…";
-    else if (jobRunning) button.textContent = state.job.group === (group && group.id) ? "Rendering…" : "Busy…";
-    else if (group && group.short) button.textContent = "Re-render";
-    else button.textContent = "Render";
-    button.setAttribute("aria-busy", busy ? "true" : "false");
-    button.title = jobRunning ? "A render is already running" : "Render with the current settings (R)";
-  });
-}
-
-function setRenderError(message) {
-  const error = document.getElementById("renderError");
-  if (!error) return;
-  if (message) {
-    error.textContent = message;
-    error.hidden = false;
-  } else {
-    error.textContent = "";
-    error.hidden = true;
-  }
-}
-
-function renderJobArea() {
-  const area = document.getElementById("jobArea");
-  if (!area) return;
-  const job = state.job;
-  if (!job) {
-    area.innerHTML = "";
-    return;
-  }
-  const running = job.state === "running";
-  const done = job.state === "done";
-  const stateName = running ? "running" : done ? "done" : "failed";
-  const title = running ? "Rendering" : done ? "Render complete" : "Render failed";
-  const group = state.groups.find(function (item) {
-    return item && item.id === job.group;
-  });
-  const groupLabel = group ? formatTime(group.time) : job.group || "";
-  const p = jobProgress(job);
-  const logOpen = !!state.jobLogOpen || job.state === "failed";
-
-  area.innerHTML =
-    '<div class="job ' + stateName + '">' +
-    '<div class="job-head">' +
-    (running ? '<span class="spinner" aria-hidden="true"></span>' : done ? ICONS.check : ICONS.cross) +
-    '<span class="job-title">' + title + "</span>" +
-    '<span class="job-group" title="' + escapeHtml(job.group) + '">' + escapeHtml(groupLabel) + "</span></div>" +
-    '<div class="progress" role="progressbar" aria-label="Render progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
-    Math.round(p.total * 100) + '">' +
-    '<ol class="stages">' +
-    p.stages.map(function (s) {
-      return (
-        '<li class="stage ' + s.cls + '"><span class="stage-bar"><span style="width:' + Math.round(s.frac * 100) +
-        '%"></span></span><span class="stage-name">' + escapeHtml(s.label) + "</span></li>"
-      );
-    }).join("") +
-    "</ol>" +
-    '<div class="progress-meta"><span>' + escapeHtml(p.text) + "</span><span>" + escapeHtml(p.elapsed) + "</span></div>" +
-    "</div>" +
-    '<details' + (logOpen ? " open" : "") + '><summary>Render log</summary><pre class="job-log"></pre></details>' +
-    "</div>";
-
-  const det = area.querySelector("details");
-  if (det) det.addEventListener("toggle", function () { state.jobLogOpen = det.open; });
-  const pre = area.querySelector(".job-log");
-  if (pre) {
-    pre.textContent = Array.isArray(job.log) ? job.log.join("\n") : "";
-    pre.scrollTop = pre.scrollHeight;
-  }
-}
-
-function jobProgress(job) {
-  // the follow layout tracks the action between aligning and encoding
-  const order = job.layout === "follow" ? ["prepare", "follow", "render"] : ["prepare", "render"];
-  let cur = job.stage === "scan" || job.stage === "start" ? "prepare" : job.stage;
-  const finished = job.state !== "running";
-  if (cur === "short" || cur === "done") cur = "render";
-  const curIdx = Math.max(0, order.indexOf(cur));
-  const stages = order.map(function (name, i) {
-    let cls = "";
-    let frac = 0;
-    if (finished && job.state === "done") {
-      cls = "done";
-      frac = 1;
-    } else if (i < curIdx) {
-      cls = "done";
-      frac = 1;
-    } else if (i === curIdx) {
-      if (finished) {
-        cls = "failed";
-      } else {
-        cls = "active indeterminate";
-      }
-    }
-    return { name: name, label: STAGE_LABELS[name] || name, cls: cls, frac: frac };
-  });
-  const total = stages.reduce(function (sum, s) { return sum + s.frac; }, 0) / stages.length;
-  let text;
-  if (job.state === "done" && (job.stages || []).indexOf("skipped") !== -1) {
-    text = "Not rendered: Music only, but the music folder is empty.";
-  } else if (job.state === "done") text = "Short ready";
-  else if (job.state === "failed") text = "Stopped at: " + (STAGE_LABELS[order[curIdx]] || order[curIdx]);
-  else text = (STAGE_LABELS[order[curIdx]] || "Working") + "…";
-  const start = parseIso(job.started);
-  const end = job.ended ? parseIso(job.ended) : new Date();
-  const secs = start && end ? Math.max(0, Math.round((end - start) / 1000)) : 0;
-  return {
-    stages: stages,
-    total: finished && job.state === "done" ? 1 : total,
-    text: text,
-    elapsed: Math.floor(secs / 60) + ":" + pad2(secs % 60),
-    label: order[curIdx]
-  };
-}
-
-function updateTopJob() {
-  const box = document.getElementById("topJob");
-  if (!box) return;
-  const job = state.job;
-  const running = !!(job && job.state === "running");
-  box.hidden = !running;
-  if (!running) return;
-  const p = jobProgress(job);
-  const group = state.groups.find(function (g) { return g.id === job.group; });
-  document.getElementById("topJobText").textContent =
-    "Rendering " + (group ? formatTime(group.time) : "") + " · " + (STAGE_LABELS[p.label] || "");
-  document.getElementById("topJobFill").style.width = Math.round(p.total * 100) + "%";
-  box.title = "Show this fight";
-  box.dataset.action = "open-group";
-  box.dataset.group = job.group;
-}
-
-function updateJobView(previousJob, job) {
-  renderJobArea();
-  syncRenderButton();
-  updateTopJob();
-
-  const wasRunning = !!(previousJob && previousJob.state === "running");
-  const finishedNow = wasRunning && job && job.state !== "running";
-  const newlyFinished =
-    job &&
-    job.state !== "running" &&
-    (!previousJob || previousJob.id !== job.id || previousJob.state === "running");
-  if (finishedNow) {
-    if (job.state === "done") {
-      toast("Short rendered.");
-    } else {
-      toast("Render failed — see the job log.");
-    }
-  }
-  if (newlyFinished) refreshGroupsSoon(150);
-}
-
-async function startRender() {
-  const group = currentGroup();
-  if (!group || state.renderBusy) return;
-  if (state.job && state.job.state === "running") return;
-
-  state.renderBusy = true;
-  setRenderError("");
-  syncRenderButton();
-
+  if (!group || (state.copy && state.copy.state === "running")) return;
   try {
-    const data = await requestJson("/api/render", {
+    const data = await requestJson("/api/copy-clip", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        group: group.id,
-        layout: state.layout,
-        music_vol: Math.round(clamp01(state.musicVol) * 100) / 100,
-        audio: state.audio
-      })
+      body: JSON.stringify({ group: group.id })
     });
-    if (data && data.job && typeof data.job === "object") {
-      state.job = data.job;
-      renderJobArea();
-    }
-    requestStatusSoon(150);
-  } catch (error) {
-    const message =
-      error && error.status === 409
-        ? error.message || "A render is already running."
-        : "Could not start the render. Check that the backend is running.";
-    setRenderError(message);
-    toast(error && error.status === 409 ? message : "Render request failed.");
+    applyCopy(data.copy);
     requestStatusSoon(400);
-  } finally {
-    state.renderBusy = false;
-    syncRenderButton();
+  } catch (e) {
+    toast(e && e.message ? "Could not copy: " + e.message : "Could not copy the clip.");
   }
 }
 
-function setLayout(layout) {
-  if (!state.layouts.includes(layout)) return;
-  state.layout = layout;
-  syncRenderGroupBits(currentGroup());
+// The clip is made by the app's server and its state comes with each status: say so once when it ends.
+function applyCopy(copy) {
+  const before = state.copy;
+  state.copy = copy;
+  if (before && copy && before.id === copy.id && before.state === "running" && copy.state !== "running") {
+    toast(copy.state === "done"
+      ? "Copied, " + formatBytes(copy.size) + ". Paste it with Ctrl+V." +
+        (copy.game_sound ? "" : " Voices are in it: this fight has no separate game sound.")
+      : "Could not copy the clip: " + (copy.error || "no answer"));
+  }
+  const group = currentGroup();
+  if (group) updateDetailHeader(group);
 }

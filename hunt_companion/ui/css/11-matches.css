@@ -377,14 +377,14 @@
   color: var(--muted-2);
 }
 
-.mx-shorts {
+.mx-fights {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 0 4px;
 }
 
-.mx-short {
+.mx-fight {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -395,11 +395,7 @@
   cursor: pointer;
 }
 
-.mx-short.done {
-  color: #a9bd97;
-}
-
-.mx-short:hover {
+.mx-fight:hover {
   border-color: var(--brass);
   color: var(--bone);
 }
@@ -514,15 +510,4 @@
   .mx-mark-btn kbd {
     display: none;
   }
-}
-
-/* Settings: row 1 Shorts | Watcher | Capture, row 2 App | Storage (two columns wide, rows flow in columns) */
-.settings-panel.storage-wide {
-  grid-column: span 2;
-}
-
-.storage-wide .storage-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  column-gap: 28px;
 }

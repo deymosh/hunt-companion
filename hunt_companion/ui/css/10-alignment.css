@@ -3,19 +3,6 @@
 
 /* ---------- shared baselines, equal icon buttons ---------- */
 
-/* layout tiles: one row whatever the number of layouts */
-.layout-picker {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-}
-
-.setting-control .layout-picker,
-.setting.wide .setting-control .layout-picker {
-  width: 100%;
-  max-width: 420px;
-}
-
 .setting.wide .setting-help {
   max-width: none;
 }
@@ -97,54 +84,53 @@
 
 /* wide: clip, Short and Render share one row height and one bottom line */
 @media (min-width: 1600px) {
-  .detail-grid {
-    grid-template-rows: minmax(0, max-content);
-    align-content: start;
-  }
 
   .source-panel {
     align-self: stretch;
   }
 
-  .right-col {
-    align-content: stretch;
-    align-items: stretch;
+}
+
+/* the fight: one player as large as the window allows. Its width follows the height left under the
+   header and its own tab and file rows, so the 16:9 picture never gets bars. */
+.source-panel {
+  width: min(100%, calc((100vh - 288px) * 16 / 9));
+}
+
+/* Tracks: the mixer sits beside the picture instead of taking height from it */
+@media (min-width: 1200px) {
+  .source-panel:has(.track-mixer) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(100%, calc((100vh - 288px) * 16 / 9 + 290px));
   }
 
-  .right-col > .panel {
-    display: flex;
-    flex-direction: column;
+  .source-panel:has(.track-mixer) .source-head,
+  .source-panel:has(.track-mixer) .source-foot {
+    grid-column: 1 / -1;
   }
 
-  .short-panel .short-stage-wrap {
-    flex: 1 1 auto;
-    align-items: center;
+  .source-panel .track-mixer {
+    align-self: stretch;
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--border);
   }
+}
 
-  .render-body {
-    flex: 1 1 auto;
+@media (max-width: 1199px) {
+  .source-panel:has(.track-mixer) {
+    width: min(100%, calc((100vh - 412px) * 16 / 9));
   }
+}
 
-  .render-body .render-btn {
-    margin-top: auto;
-  }
+.btn.copy-clip {
+  min-width: 128px;
+  height: 30px;
+}
 
-  /* Show in Explorer and Re-render sit on the same bottom line, same height */
-  .render-body #jobArea:empty {
-    display: none;
-  }
-
-  .short-panel {
-    padding-bottom: 12px;
-  }
-
-  /* never taller than the 16:9 clip player beside it (player width = 100vw - sidebar - 640px column - gaps) */
-  .short-stage {
-    width: min(250px, 100%, calc((100vh - 400px) * 9 / 16), calc(((100vw - 1031px) * 0.5625 - 40px) * 0.5625));
-  }
-
-  .short-actions .btn {
-    height: 34px;
-    font-size: 12px;
-  }
+.skel-detail > .skel:last-child {
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
 }

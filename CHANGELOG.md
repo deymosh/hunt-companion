@@ -15,6 +15,8 @@ the release notes are the section below with the same version.
 - **Stats**: a wall of records (most kills, longest run of extractions, quickest way out with a
   bounty, busiest night and more).
 - **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
+- **Copy clip**: one button (or Ctrl+C) puts a fight on the clipboard as a video under 10 MB, ready to
+  paste in Discord, without voices when OBS recorded the fight.
 
 ### Changed
 
@@ -26,8 +28,19 @@ the release notes are the section below with the same version.
 - About 7 times less CPU while you play: no more `tasklist` every few seconds, a page that rests
   while the app is hidden in the tray, and a watcher that gives way to the game.
 
+- A bigger player in Clips, with the sound mixer beside it.
+- A marked recording is cut down to its fights two days after your last mark, and is never deleted to
+  make room.
+
+### Removed
+
+- **Shorts and Music**: the vertical videos, their layouts and banner, rendering by the watcher, and the
+  music pack. Shorts you already made stay in `Videos\Hunt Clips\shorts`, and the music in `music`; the
+  app no longer uses either, so you can delete them. Settings > Storage clears their work files.
+
 ### Fixed
 
+- A page could load without one of its scripts while the app was busy reading logs.
 - The shooting range no longer counts as a match, or as a death.
 - Nights when no clips were saved no longer count as 0 kills and 0 deaths, and Stats says when
   clip capture stopped.

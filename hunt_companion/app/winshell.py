@@ -8,6 +8,7 @@ import os
 import queue
 import subprocess
 import threading
+import time
 from ctypes import wintypes as W
 from pathlib import Path
 
@@ -162,3 +163,43 @@ def register_aumid() -> None:
             winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(ROOT / "assets" / "icon.png"))
     except OSError:
         log.exception("AUMID registry")
+
+
+class _DropFiles(ctypes.Structure):
+    _fields_ = [("pFiles", W.DWORD), ("pt", W.POINT), ("fNC", W.BOOL), ("fWide", W.BOOL)]
+
+
+def drop_files(paths: list[Path]) -> bytes:
+    """CF_HDROP data for these files: a DROPFILES header, then the paths, each ended by a null and
+    the list by one more."""
+    head = _DropFiles(pFiles=ctypes.sizeof(_DropFiles), fWide=True)
+    return bytes(head) + "".join(f"{p}\0" for p in paths).encode("utf-16-le") + b"\0\0"
+
+
+def copy_files(paths: list[Path]) -> None:
+    """Put files on the clipboard the way Explorer's Copy does, so Ctrl+V in a chat uploads them."""
+    u, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GlobalAlloc.restype = k.GlobalLock.restype = ctypes.c_void_p
+    k.GlobalAlloc.argtypes = [W.UINT, ctypes.c_size_t]
+    k.GlobalLock.argtypes = k.GlobalUnlock.argtypes = k.GlobalFree.argtypes = [ctypes.c_void_p]
+    u.SetClipboardData.argtypes, u.SetClipboardData.restype = [W.UINT, ctypes.c_void_p], ctypes.c_void_p
+    data = drop_files(paths)
+    for _ in range(20):  # another program may hold the clipboard for a moment
+        if u.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        raise OSError("another program is using the clipboard")
+    try:
+        mem = k.GlobalAlloc(0x2, len(data))  # GMEM_MOVEABLE
+        if not mem:
+            raise ctypes.WinError(ctypes.get_last_error())
+        ctypes.memmove(k.GlobalLock(mem), data, len(data))
+        k.GlobalUnlock(mem)
+        u.EmptyClipboard()
+        if not u.SetClipboardData(15, mem):  # CF_HDROP; from here on Windows owns the memory
+            err = ctypes.WinError(ctypes.get_last_error())
+            k.GlobalFree(mem)
+            raise err
+    finally:
+        u.CloseClipboard()

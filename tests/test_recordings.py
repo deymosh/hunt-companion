@@ -1,10 +1,12 @@
 """Full-match recording storage: a second file for one match stays a part of the same recording,
 and the disk rules act on the parts a trim wrote. Synthetic files only: no ffmpeg, no OBS."""
 import json
+import os
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from hunt_companion import shorts as hs
+from hunt_companion import fights as hs
 from hunt_companion.capture import recordings
 
 RID = "2026-12-14_200000"
@@ -45,13 +47,13 @@ def test_store_replaces_a_meta_without_usable_parts(tmp_path, monkeypatch):
     assert meta["trimmed"] is False and meta["quality"] == "small"
 
 
-def trimmed_by_rules(tmp_path, monkeypatch, max_gb):
-    """A two-day-old recording with one mark, trimmed by apply_rules and then subject to max_gb."""
+def trimmed_by_rules(tmp_path, monkeypatch, max_gb, idle_hours=72):
+    """A three-day-old recording whose one mark was set idle_hours ago, after apply_rules."""
     d = recordings.rec_dir(tmp_path)
     d.mkdir(parents=True)
     src = d / f"{RID}.rec.mkv"
     src.write_bytes(b"x" * 1000)
-    start = datetime.now() - timedelta(days=2)
+    start = datetime.now() - timedelta(days=3)
     recordings.write_json(recordings.meta_path(tmp_path, RID), {
         "id": RID, "start": start.isoformat(timespec="milliseconds"), "map": None, "log_start": None,
         "parts": [{"file": src.name, "t0": 0.0, "dur": 3600.0}], "encoder": "enc",
@@ -68,7 +70,8 @@ def trimmed_by_rules(tmp_path, monkeypatch, max_gb):
     monkeypatch.setattr(recordings, "first_video_pts", fake_pts)
     monkeypatch.setattr(recordings.hs, "probe_duration", lambda p: 600.0 if ".p" in p.name else 3600.0)
     monkeypatch.setattr(recordings.hs, "run", lambda cmd, **kw: Path(cmd[-1]).write_bytes(b"x" * 500))
-    monkeypatch.setattr(recordings, "pending_marks", lambda base, rec: False)
+    old = time.time() - idle_hours * 3600
+    os.utime(recordings.marks_path(tmp_path, RID), (old, old))
     recordings.apply_rules(tmp_path, {"keep_days": 7, "keep_after_cut": "fights", "max_gb": max_gb})
     return d
 
@@ -83,8 +86,21 @@ def test_trim_leaves_its_new_parts_in_the_meta(tmp_path, monkeypatch):
     assert meta["trimmed"] is True
 
 
-def test_over_the_limit_deletes_the_parts_the_trim_wrote(tmp_path, monkeypatch):
-    d = trimmed_by_rules(tmp_path, monkeypatch, max_gb=1e-7)  # 100 bytes: below the kept part's size
-    assert not recordings.meta_path(tmp_path, RID).exists()
-    assert not list(d.glob(f"{RID}*.rec.mkv"))
-    assert (d / f"{RID}.marks.orphan.json").exists()  # marks stay, recording is gone
+def test_a_recording_still_being_marked_is_not_trimmed(tmp_path, monkeypatch):
+    d = trimmed_by_rules(tmp_path, monkeypatch, max_gb=100.0, idle_hours=20)
+    assert (d / f"{RID}.rec.mkv").exists()
+
+
+def test_marked_fights_are_never_deleted_for_space(tmp_path, monkeypatch):
+    d = trimmed_by_rules(tmp_path, monkeypatch, max_gb=1e-7)  # 100 bytes: far below what is kept
+    assert (d / f"{RID}.p00001.rec.mkv").exists()
+
+
+def test_the_oldest_unmarked_recording_goes_over_the_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(recordings.hs, "probe_duration", lambda p: 60.0)
+    for days, rid in ((3, "old"), (2, "new")):
+        src = tmp_path / f"{rid}.mkv"
+        src.write_bytes(b"x" * 1000)
+        recordings.store(tmp_path, src, rid, datetime.now() - timedelta(days=days), None, None, "enc", "small")
+    recordings.apply_rules(tmp_path, {"keep_days": 7, "keep_after_cut": "fights", "max_gb": 1.5e-6})  # 1500 bytes
+    assert [r.id for r in hs.load_recordings(tmp_path / "raw")] == ["new"]

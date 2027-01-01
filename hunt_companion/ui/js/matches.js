@@ -117,7 +117,7 @@ function recEmptyHtml() {
     '<path d="M32 2v36" stroke="#8b1e1e" stroke-width="2.4"/></svg>' +
     "<div><h2>Record whole matches, then mark your kills</h2>" +
     "<p>When a match starts (Hunt's Game.log says so), OBS records it with the game, Discord and your mic on separate tracks. " +
-    "Afterwards you scrub through the match here, press <kbd>K</kbd> where you got a kill, and Hunt Companion cuts the Shorts. " +
+    "Afterwards you scrub through the match here, press <kbd>K</kbd> where you got a kill, and the fight joins your Clips. " +
     "Deaths are suggested from the log.</p>" +
     "<p class=\"mx-empty-mode\">" + escapeHtml(captureSentence(cap)) +
     (cap && recState.gbPerHour ? " About " + recState.gbPerHour + " GB per hour at " + escapeHtml(cap.quality) + " quality." : "") + "</p>" +
@@ -125,16 +125,10 @@ function recEmptyHtml() {
   );
 }
 
-function recNewFights(d) {
-  return (d.groups || []).filter(function (g) { return g.kills > 0 && !g.has_short; }).length;
-}
-
 function recDetailHtml(d) {
   const r = (recState.list || []).find(function (x) { return x.id === d.id; }) || {};
   const kills = d.marks.filter(function (m) { return m.kind === "kill"; }).length;
   const deaths = d.marks.length - kills;
-  const fresh = recNewFights(d);
-  const busy = !!(state.job && state.job.state === "running");
   const range = d.match && d.match.end ? "match from " + formatClock(d.match.start).slice(0, 5) + " to " + formatClock(d.match.end).slice(0, 5) : "match recording";
   return (
     '<header class="mx-head">' +
@@ -149,8 +143,6 @@ function recDetailHtml(d) {
     '<h1 class="detail-time">' + escapeHtml(formatClock(d.start).slice(0, 5)) + ' <span class="detail-date">' + escapeHtml(formatDateLong(d.start)) + "</span></h1></div>" +
     '<div class="mx-head-aside">' +
     '<span class="save-state ' + recState.save + '" id="markSave">' + escapeHtml(recSaveText()) + "</span>" +
-    '<button type="button" class="btn btn-primary" data-action="rec-render" id="recRenderBtn"' + (fresh && !busy ? "" : " disabled") + ">" +
-    (fresh ? "Make " + fresh + " " + plural(fresh, "Short") : kills ? "Shorts are up to date" : "Mark a kill to make a Short") + "</button>" +
     "</div></header>" +
     '<div class="mx-stage">' +
     '<section class="panel mx-player">' +
@@ -207,14 +199,14 @@ function recLedgerHtml(d) {
       '<button type="button" class="btn btn-ghost btn-sm mx-accept" data-action="rec-accept" data-t="' + s.t + '">It was a death</button></div>'
     );
   }).join("");
-  const shorts = groups.filter(function (g) { return g.kills > 0; }).map(function (g) {
-    return '<button type="button" class="mx-short' + (g.has_short ? " done" : "") + '" data-action="open-group" data-group="' + escapeHtml(g.id) + '">' +
-      (g.has_short ? "Short ready" : "Not rendered yet") + " · " + escapeHtml(g.id.slice(11, 13) + ":" + g.id.slice(13, 15) + ":" + g.id.slice(15, 17)) + "</button>";
+  const fights = groups.filter(function (g) { return g.kills > 0; }).map(function (g) {
+    return '<button type="button" class="mx-fight" data-action="open-group" data-group="' + escapeHtml(g.id) + '">' +
+      g.kills + " " + plural(g.kills, "kill") + " at " + escapeHtml(g.id.slice(11, 13) + ":" + g.id.slice(13, 15) + ":" + g.id.slice(15, 17)) + "</button>";
   }).join("");
   return (
     (rows || '<p class="mx-hint">No marks yet. Play or scrub to a kill and press <kbd>K</kbd>. Loud spikes in the strip below are usually gunfire.</p>') +
     (sugg ? '<div class="mx-sub">Death screens from Game.log</div><p class="mx-hint small">They also open for downs you were revived from and when you stop spectating, so confirm each one.</p>' + sugg : "") +
-    (shorts ? '<div class="mx-sub">Fights</div><div class="mx-shorts">' + shorts + "</div>" : "")
+    (fights ? '<div class="mx-sub">Fights in Clips</div><div class="mx-fights">' + fights + "</div>" : "")
   );
 }
 
@@ -423,7 +415,7 @@ function stripSvg(d, from, to, w, h, kind, playT) {
       '" stroke="#73808c" stroke-width="1" stroke-dasharray="2 3"/><path d="M' + x + " 2l4 5 -4 5 -4 -5z" +
       '" fill="#0f0d0b" stroke="#73808c" stroke-width="1.2"/></g>');
   });
-  // NVIDIA events (already Shorts material)
+  // NVIDIA events (already in Clips)
   (d.nvidia || []).forEach(function (n) {
     if (n.t < from || n.t > to) return;
     const x = X(n.t).toFixed(1);
@@ -602,7 +594,6 @@ async function saveMarks() {
       const fresh = await requestJson("/api/recording?id=" + encodeURIComponent(id));
       if (recState.detail && recState.detail.id === id) {
         recState.detail.groups = fresh.groups || [];
-        refreshHeadButton();
         refreshLedger();
       }
     }
@@ -627,36 +618,6 @@ function refreshLedger() {
   if (chip && d) {
     const k = d.marks.filter(function (m) { return m.kind === "kill"; }).length;
     chip.textContent = k + " " + plural(k, "kill") + " · " + (d.marks.length - k) + " " + plural(d.marks.length - k, "death");
-  }
-}
-
-function refreshHeadButton() {
-  const d = recState.detail;
-  const b = document.getElementById("recRenderBtn");
-  if (!b || !d) return;
-  const fresh = recNewFights(d);
-  const kills = d.marks.some(function (m) { return m.kind === "kill"; });
-  const busy = !!(state.job && state.job.state === "running");
-  b.disabled = !fresh || busy;
-  b.textContent = fresh ? "Make " + fresh + " " + plural(fresh, "Short") : kills ? "Shorts are up to date" : "Mark a kill to make a Short";
-}
-
-async function renderRecording() {
-  const d = recState.detail;
-  if (!d) return;
-  flushMarks();
-  try {
-    const data = await requestJson("/api/render", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recording: d.id, audio: "auto" })
-    });
-    if (data && data.job) state.job = data.job;
-    toast("Cutting the marked fights. The Shorts appear under Clips.");
-    requestStatusSoon(150);
-    refreshHeadButton();
-  } catch (error) {
-    toast(error && error.message ? error.message : "Render request failed.");
   }
 }
 

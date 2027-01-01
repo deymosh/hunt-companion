@@ -313,3 +313,21 @@
     margin-left: 80px;
   }
 }
+
+.lo-noprices {
+  padding: 22px 18px;
+}
+
+.lo-noprices h2 {
+  margin: 0 0 6px;
+  color: var(--bone);
+  font: 400 20px var(--serif);
+}
+
+.lo-noprices p {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}

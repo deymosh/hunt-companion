@@ -199,7 +199,7 @@ def test_save(cl) -> None:
     if not path:
         sys.exit("FAILED: replay buffer did not save a file")
     time.sleep(1.5)
-    from hunt_companion.shorts import FFPROBE  # reuse its ffprobe lookup
+    from hunt_companion.fights import FFPROBE  # reuse its ffprobe lookup
     r = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name",
                         "-of", "csv=p=0", str(path)], capture_output=True, text=True)
     streams = [l for l in r.stdout.split() if l]

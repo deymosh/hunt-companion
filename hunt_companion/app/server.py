@@ -2,8 +2,7 @@
 
 The server listens on 127.0.0.1 (random port) and the UI is shown with Edge WebView2 via
 pywebview. The capture watcher is a separate background process, so capture keeps working with the
-app closed; the app only shows and controls it. A tray icon shows whether the watcher runs, and a
-toast says when a new Short is ready.
+app closed; the app only shows and controls it. A tray icon shows whether the watcher runs.
 
   "venv\\Scripts\\Hunt Companion.exe"                              # normal (desktop shortcut, Ctrl+Alt+H)
   "venv\\Scripts\\Hunt Companion.exe" -m hunt_companion app --tray  # only the tray icon (at sign-in)
@@ -138,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
             routes = {"/api/status": a.status, "/api/groups": a.groups, "/api/matches": a.match_stats,
                       "/api/config": lambda: {"config": a.settings(), "defaults": config.DEFAULTS,
                                               "choices": {f"{s}.{k}": v for (s, k), v in config.CHOICES.items()}},
-                      "/api/disk": lambda: a.disk.value or a._disk(), "/api/music": a.music_list,
+                      "/api/disk": lambda: a.disk.value or a._disk(),
                       "/api/recordings": a.recording_list, "/api/items": a.items, "/api/loadouts": a.loadouts,
                       "/api/update": a.update_info, "/api/maps": a.maps_info}
             if path in routes:
@@ -158,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/media/"):
                 kind, _, rest = path[len("/media/"):].partition("/")
                 p = a.media(kind, rest)
-                return self.send_file(p, cache=kind in ("thumb", "obs", "poster", "shortposter", "map")) if p \
+                return self.send_file(p, cache=kind in ("thumb", "obs", "poster", "map")) if p \
                     else self.send_json(404, {"error": "not found"})
             rel = "index.html" if path in ("/", "") else urllib.parse.unquote(path.lstrip("/"))
             p = (UI / rel).resolve()
@@ -179,20 +178,14 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
             a = self.app
-            if path == "/api/render":
-                d = a.cfg["shorts"]
-                code, res = a.render(str(body.get("group", "")), str(body.get("layout", d["layout"])),
-                                     float(body.get("music_vol", d["music_vol"])), str(body.get("audio", "auto")),
-                                     str(body["recording"]) if body.get("recording") else None)
-                return self.send_json(code, res)
             simple = {
                 "/api/marks": lambda: a.save_marks(str(body.get("recording", "")), body.get("marks")),
                 "/api/watcher": lambda: a.watcher(str(body.get("action", ""))),
                 "/api/open": lambda: a.open(str(body.get("kind", "")), body.get("name")),
                 "/api/favorite": lambda: a.set_favorite(str(body.get("group", "")), bool(body.get("on"))),
-                "/api/delete": lambda: a.delete(str(body.get("group", "")), str(body.get("what", ""))),
+                "/api/delete": lambda: a.delete(str(body.get("group", ""))),
+                "/api/copy-clip": lambda: a.copy_clip(str(body.get("group", ""))),
                 "/api/clean": lambda: a.clean(str(body.get("what", ""))),
-                "/api/music/pack": a.music_pack,
                 "/api/maps/download": a.maps_download,
                 "/api/update/check": lambda: a.update_info(force=True),
                 "/api/update/install": a.update_install,

@@ -1,8 +1,6 @@
 /* Shared constants, app state, formatting helpers, data selectors and the status pills. */
 "use strict";
 
-const DEFAULT_LAYOUTS = ["follow", "square", "4x3", "stack", "fit"]; // display order; keys 1-5
-const LAYOUT_LABELS = { square: "Square", "4x3": "4:3", stack: "Stack", follow: "Follow", fit: "Fit" };
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -11,42 +9,33 @@ const SVG_ATTRS = 'aria-hidden="true" focusable="false"';
 
 const ICONS = {
   tracks: `<svg viewBox="0 0 12 12" width="10" height="10" ${SVG_ATTRS}><path d="M2 7.4V9.1M6 4V9.1M10 2.2V9.1" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
-  short: `<svg viewBox="0 0 12 12" width="10" height="10" ${SVG_ATTRS}><rect x="3.6" y="1.4" width="4.8" height="9.2" rx="0.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M5.5 4.2v3.6l2.6-1.8z" fill="currentColor"/></svg>`,
-  shortLarge: `<svg viewBox="0 0 40 64" width="34" height="54" ${SVG_ATTRS}><rect x="1.5" y="1.5" width="37" height="61" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"/><rect x="9" y="13" width="22" height="38" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M17 27v11l8.5-5.5z" fill="currentColor" opacity="0.8"/></svg>`,
+  copy: `<svg viewBox="0 0 16 16" width="14" height="14" ${SVG_ATTRS}><path d="M5.6 5.6h7.2v7.6H5.6zM10.4 5.4V2.8H3.2v7.6h2.2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/></svg>`,
   thumb: `<svg viewBox="0 0 32 18" width="26" height="15" ${SVG_ATTRS}><rect x="0.5" y="0.5" width="31" height="17" rx="1" fill="none" stroke="currentColor" stroke-width="1"/><path d="M16 5.5v7M12.5 9h7" stroke="currentColor" stroke-width="1"/></svg>`,
   speaker: `<svg viewBox="0 0 16 16" width="14" height="14" ${SVG_ATTRS}><path d="M2.5 6h2.2L8 3.4v9.2L4.7 10H2.5z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M10.4 5.6c.7.5 1.1 1.3 1.1 2.4s-.4 1.9-1.1 2.4M12.2 3.7c1.2.9 1.9 2.3 1.9 4.3s-.7 3.4-1.9 4.3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`,
   speakerOff: `<svg viewBox="0 0 16 16" width="14" height="14" ${SVG_ATTRS}><path d="M2.5 6h2.2L8 3.4v9.2L4.7 10H2.5z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M10.6 6.2l3.2 3.6M13.8 6.2l-3.2 3.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`,
   star: `<svg viewBox="0 0 16 16" width="15" height="15" ${SVG_ATTRS}><path d="M8 1.9l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.3l-3.7 2.1.8-4.2L2 6.3l4.2-.5z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/></svg>`,
   starFilled: `<svg viewBox="0 0 16 16" width="15" height="15" ${SVG_ATTRS}><path d="M8 1.9l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.3l-3.7 2.1.8-4.2L2 6.3l4.2-.5z" fill="currentColor" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/></svg>`,
-  trash: `<svg viewBox="0 0 16 16" width="15" height="15" ${SVG_ATTRS}><path d="M2.8 4.3h10.4M6.3 4.3V2.6h3.4v1.7M4.2 4.3l.7 9.1h6.2l.7-9.1M6.8 6.6v4.6M9.2 6.6v4.6" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  check: `<svg class="job-icon" viewBox="0 0 12 12" ${SVG_ATTRS}><path d="M1.8 6.2l2.7 2.7L10.2 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  cross: `<svg class="job-icon" viewBox="0 0 12 12" ${SVG_ATTRS}><path d="M2.2 2.2l7.6 7.6M9.8 2.2L2.2 9.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`
+  trash: `<svg viewBox="0 0 16 16" width="15" height="15" ${SVG_ATTRS}><path d="M2.8 4.3h10.4M6.3 4.3V2.6h3.4v1.7M4.2 4.3l.7 9.1h6.2l.7-9.1M6.8 6.6v4.6M9.2 6.6v4.6" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
 
 const state = {
   view: "clips",
   status: null,
   groups: [],
-  layouts: DEFAULT_LAYOUTS.slice(),
   groupsLoaded: false,
   selectedId: null,
   activeClipIdx: 0,
   activeMode: "nvidia",
-  layout: "square",
-  musicVol: 0.35,
-  audio: "auto",
   update: null, // /api/update: this version against the latest release
   updateBusy: false,
   mixes: new Map(),
-  job: null,
+  copy: null, // the small clip being made for the clipboard (status.copy)
   watcherBusy: false,
   watcherAction: null,
-  renderBusy: false,
-  detail: { groupId: null, sourceSig: null, shortSig: null },
+  detail: { groupId: null, sourceSig: null },
   emptyVariant: null,
   sidebarSig: null,
   lastWatcherLog: null,
-  shortRetry: 0,
   sourceRetry: 0,
   toastTimer: 0,
   trackCtx: null,
@@ -57,23 +46,18 @@ const state = {
   pendingGroupId: null,
   filter: "all",
   search: "",
-  defaultsApplied: false,
   config: null,
   configDraft: null,
   configSaved: "saved",
   hotkeyCapture: false,
   configChoices: {},
   disk: null,
-  music: null,
-  musicPlaying: null,
-  menuOpen: false,
   confirmFn: null,
   lastFocus: null
 };
 
-const VIEWS = ["clips", "matches", "stats", "map", "loadouts", "music", "settings"];
+const VIEWS = ["clips", "matches", "stats", "map", "loadouts", "settings"];
 const NIGHT_START_H = 6;
-const STAGE_LABELS = { prepare: "Align clips", follow: "Track action", render: "Encode Short" };
 
 const polls = {
   statusTimer: null,
@@ -278,11 +262,6 @@ function sourceSig(group) {
   );
 }
 
-function shortSig(group) {
-  const short = group && group.short;
-  return short && short.url ? short.url + "|" + short.mtime + "|" + short.size : "none";
-}
-
 function sidebarSig() {
   return JSON.stringify([
     state.groupsLoaded,
@@ -297,10 +276,8 @@ function sidebarSig() {
         g.kills,
         g.deaths,
         g.thumb_url,
-        g.audio_source,
         g.favorite,
         g.match ? [g.match.id, g.match.kind] : null,
-        g.short ? [g.short.url, g.short.mtime, g.short.size] : null,
         Array.isArray(g.clips)
           ? g.clips.map(function (clip) {
               return [clip && clip.idx, clip && !!clip.kill, clip && clip.obs ? 1 : 0];
@@ -371,17 +348,13 @@ function applyStatus(status, previous) {
 
   if (status.paths && typeof status.paths === "object") {
     const rawButton = document.querySelector('.sidebar-foot .link-btn[data-kind="raw"]');
-    const shortsButton = document.querySelector('.sidebar-foot .link-btn[data-kind="shorts"]');
     if (rawButton) rawButton.title = status.paths.raw || "";
-    if (shortsButton) shortsButton.title = status.paths.shorts || "";
   }
 
   syncWatcherButton();
   updateLog(watcher.log);
 
-  const previousJob = previous && previous.job ? previous.job : null;
-  state.job = status.job && typeof status.job === "object" ? status.job : null;
-  updateJobView(previousJob, state.job);
+  applyCopy(status.copy && typeof status.copy === "object" ? status.copy : null);
 
   updateConn();
   if (!currentGroup()) renderDetail();

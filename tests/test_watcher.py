@@ -1,4 +1,4 @@
-"""Watcher rules that touch files or decide renders, run on a stand-in object (no OBS, no threads)."""
+"""Watcher rules that touch files, run on a stand-in object (no OBS, no threads)."""
 import logging
 import time
 from datetime import datetime
@@ -46,13 +46,6 @@ def test_original_kept_when_the_copy_differs_in_size(tmp_path):
     w, src = setup(tmp_path, remove=True, raw_bytes=b"x" * 99)
     Watcher.remove_original(w, src)
     assert src.exists()
-
-
-def test_manual_mode_never_starts_a_render():
-    w = SimpleNamespace(rendering=lambda: False, copies=[], saves=[], to_render={1},
-                        last_activity=0.0, settle=0.0, render_when="manual", game_on=False)
-    assert Watcher.maybe_render(w) is False
-    assert not w.to_render
 
 
 class Stand(SimpleNamespace):

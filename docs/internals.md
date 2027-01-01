@@ -6,18 +6,16 @@ captures unless marked otherwise.
 
 ## Where files live (`appdirs.py`)
 
-Two roots, resolved in one place (`appdirs.resolve`) by the app, the watcher, the renderer and
-the tools:
+Two roots, resolved in one place (`appdirs.resolve`) by the app, the watcher and the tools:
 
-- **Media**, `Videos\Hunt Clips`: what the player browses (`raw`, `shorts`, `music`,
-  `obs_buffer`). The Videos folder comes from Windows (`SHGetKnownFolderPath`,
+- **Media**, `Videos\Hunt Clips`: what the player browses (`raw`, `obs_buffer`). The Videos folder comes from Windows (`SHGetKnownFolderPath`,
   FOLDERID_Videos): its folder on disk is `Videos` in every language, but the player can move
   it to another drive or OneDrive.
 - **App**, `%LOCALAPPDATA%\HuntCompanion`: `config.json`, `data`, `work`, `logs`.
   Caches and logs stay out of the video library and its backups.
 
 `--base DIR` makes one flat root holding both parts, for test instances. A process started
-with it passes it on (`Dirs.base_args`) to the render child and to a watcher the app starts;
+with it passes it on (`Dirs.base_args`) to every process it starts;
 without it, every process resolves the same two defaults, so the app and the watcher always
 agree. There is no automatic move from the older single-folder layout (one user had it, and
 moved the files by hand; `docs/guide.md` lists what to move).
@@ -160,20 +158,15 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 - The obs-websocket password stays in OBS's own config, and the watcher reads it from there.
 - **Encoders:** `gpu_vendor()` reads `Win32_VideoController`, and `sync_encoder()` writes
   `recordEncoder.json` and `[AdvOut] RecEncoder` (NVENC / AMF / QuickSync / x264) only when
-  they change and only while OBS is closed. Render encoders are tried in order h264_nvenc,
-  h264_amf, h264_qsv, each with a test frame, then libx264. AMD and Intel are untested on
+  they change and only while OBS is closed. AMD and Intel are untested on
   real hardware.
 - **Manual mode** (`capture/recordings.py`): without Highlights (`capture.record_matches`
   auto/on/off), the watcher records whole matches between Game.log start and end. Marks set
   in the Matches tab become pseudo clips (index ≥ `MARK_IDX` 1000). A mark within 3 s of a
   same-kind NVIDIA event is the same event. Trimming keeps ±30 s around each fight (stream
-  copy; OBS writes a keyframe every 2 s), and mark times keep referring to the original
-  timeline.
-- Render scheduling (`watcher.render_when`): `manual` (default) never renders on its own;
-  the companion is the main job, and Shorts are made when the user asks. `between_matches` renders new fights 10 s
-  after a logged match end, at IDLE priority on a thread (a blocking render would miss OBS
-  saves). Progress lines
-  `@@progress {json}` feed the app's stage display.
+  copy; OBS writes a keyframe every 2 s) once the marks have been left alone for two days
+  (`MARKS_IDLE`), and mark times keep referring to the original timeline. A marked recording is
+  never deleted for space: its fights are ones the player chose.
 - Duplicate clips: with `watcher.remove_nvidia_original`, NVIDIA's file is deleted only once
   `raw\` holds a file of the same size (permanently: the clip itself stays in `raw\`). A clip
   deleted in the app has no copy in `raw\`, so its NVIDIA file is never touched.
@@ -335,7 +328,7 @@ screen carries them), so the summary page is read from a screenshot.
   on record, and Crytek support has called similar tools "use at your own risk". The overlay
   stays off by default, shows nothing the player can't see, and never touches the game.
 
-## Building a Short (`shorts/`)
+## Fights and the small copy of one (`fights/`)
 
 - **Grouping:** clips less than 24 s apart show the same fight and are merged by audio
   cross-correlation. The offsets matched the filename gaps to within about 0.3 s.
@@ -347,9 +340,8 @@ screen carries them), so the summary page is read from a screenshot.
   to 0.19), so only track 1 is used. Inside a full recording, both signals are low-passed
   at 500 Hz first (0.14 raw vs 0.34 filtered at the same lag).
 - **Fallback:** without a usable track 1 (missing, low correlation, too short, or silent
-  because the game wasn't hooked), the Short keeps NVIDIA's mix with Discord and the
-  mic (`voices.audio_source`); Music only is the player's choice to leave voices out. There
-  is no voice separation: Demucs `htdemucs_ft` also removes
+  because the game wasn't hooked), the copy keeps NVIDIA's mix with Discord, and the
+  app says so. There is no voice separation: Demucs `htdemucs_ft` also removes
   hunter screams, takes about 35 s per clip on the CPU and needs PyTorch, while the OBS
   track covers almost every fight (see the roadmap's "Decided against").
 - **Death-screen cuts:** the death screen is dark, static and nearly grey (YAVG 24–29, YDIF
@@ -361,29 +353,23 @@ screen carries them), so the summary page is read from a screenshot.
   kept. Without a log, the video check alone decides. Cutting also hides the other
   players' names shown on the death screen.
 - **Black tail:** `frame_stats` (one signalstats pass) also trims YAVG < 16 for > 0.15 s at the end.
-- **Follow layout** (`shorts/follow.py`, default): a 1080×1080 crop that stays near the centre
-  and pans towards strong motion. Highlighted silhouettes in Hunt are teammates, not
-  enemies, so they are masked out. Tuned on 19 fights (motion threshold 28, centre prior 7,
-  teammate mask dilation 6): mean |offset| 102 → 66 px, frames > 60 px off-centre
-  66 % → 44 %. Driven by `work\<group>\follow.cmd` through `sendcmd` + `crop@fol`, rendered
-  with `cwd` = the group's work dir.
-- **Kill banner:** Georgia Bold brass "KILL / DOUBLE KILL / TRIPLE KILL" at y = 250, fading
-  in and out over 2.2 s at the first kill.
-- **Music:** `music_features` caches RMS, tempo and first-beat offset in `work\_music.json`.
-  Tempo is log-spectral flux, then an autocorrelation weighted by a log-normal prior around
-  120 BPM, then a fine search (±3 %) for the period and phase that put the most onset
-  strength on the grid. A plain argmax made octave errors on the starter pack (64.7 / 125 /
-  187.5 BPM where the beat grid fits 130 / 83 / 96). The autocorrelation period alone is off
-  by ~0.3 %, which drifts the grid by over 100 ms across a track. The flux sees an onset
-  88.6 ms early (std 2.6 ms, synthetic clicks), and `ONSET_LAG` corrects that. On synthetic
-  click tracks the first beat lands within ±4 ms. `pick_music` targets 85 BPM + 25 per extra kill and prefers louder
-  tracks. `beat_start` starts on `beat0 + k · period` within the first 30 s.
+- **Small enough for a chat** (`export.py`): under 10 MB, Discord's limit without Nitro. The bitrate
+  comes from the length (9.5 MB aimed at), and the picture shrinks with it (`STEPS`): 8.5 s fits at
+  1080p60, 17.5 s at 720p60, 37 s at 720p30. Two x264 passes landed within 4 % of the aim on
+  four fights (9.5 to 9.8 MB), so a retry is a safety net.
+- **Speed:** 9.5 s for a 17.5 s clip, 5.9 of them encoding. Only the fight's own clips are measured
+  (`find_fight`): reading the length of all 369 took about 25 s more. The copy is kept in
+  `work\_app\copy`, so copying again takes half a second.
+- **Clipboard** (`winshell.copy_files`): the file itself as `CF_HDROP`, what Explorer's Copy puts there,
+  so Ctrl+V in a chat uploads it.
 
 ## App (`app/`, `ui/`)
 
 - A stdlib `ThreadingHTTPServer` on 127.0.0.1 checks Host (DNS rebinding) and Origin
   (cross-site POSTs). The UI is shown in pywebview (WebView2). Caches live in `work\_app`
-  in the app root (thumbnails, OBS remuxes, offsets).
+  in the app root (thumbnails, OBS remuxes, offsets, copied clips). The accept queue holds 128
+  connections: with the default 5, a busy server refused 33 of 320 requests in bursts of 40, and a
+  page whose script was refused stays broken. With 128, none.
 - Window chrome: AUMID `HuntCompanion.App` (plus HKCU `AppUserModelId` DisplayName/IconUri
   for the toast header), DWM caption #14110e with text #e8dcc4, set in the `shown` event.
   `assets/icon.ico` small sizes are hand-drawn by `tools/make_icon.py`, so the "H" stays
@@ -397,7 +383,7 @@ screen carries them), so the summary page is read from a screenshot.
   track 1 peaked near -15 dBFS. The mic is not in NVIDIA's mix. The app measures that gain per
   clip (`align.mix_gain`, least squares over the aligned span, cached with the offset), and the
   Tracks player plays Game and Discord through Web Audio at that gain times the slider, then
-  through one limiter. Shorts are unaffected: the render normalises to -14 LUFS.
+  through one limiter. Copied clips are normalised to -14 LUFS.
   Trimmed tracks line up within 0.25 ms.
 - `data\records.json` holds loadouts, the loadout per night and the weapon per fight.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs
@@ -407,7 +393,7 @@ screen carries them), so the summary page is read from a screenshot.
 
 - **`venv\Scripts\Hunt Companion.exe`** is pythonw.exe with our name: it loads `python312.dll` (found
   through `pyvenv.cfg`) and calls `Py_Main` with the arguments it got. Python runs inside it, so
-  `sys.executable` is this exe and every child process (watcher, overlay, renders) is listed as Hunt
+  `sys.executable` is this exe and every child process (watcher, overlay, copied clips) is listed as Hunt
   Companion too. The venv's own pythonw.exe starts a second process; this one doesn't.
   `scripts\build_launcher.ps1` compiles it with the C# compiler in the .NET Framework that ships with
   Windows, so nothing is downloaded. Without it, `paths.program()` falls back to pythonw.exe.

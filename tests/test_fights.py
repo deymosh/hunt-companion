@@ -1,4 +1,5 @@
-"""Pure logic in hunt_companion.shorts: NVIDIA clip names, offset alignment, FFT low-pass and beat detection.
+"""Pure logic in hunt_companion.fights: NVIDIA clip names, finding a fight, offset alignment, FFT low-pass
+and how small a shared clip gets.
 
 Importing the package needs no ffmpeg. No audio files are opened and nothing is played: every
 signal here is generated with numpy.
@@ -6,8 +7,8 @@ signal here is generated with numpy.
 import numpy as np
 import pytest
 
-from hunt_companion import shorts as hs
-from hunt_companion.shorts import music
+from hunt_companion import fights as hs
+from hunt_companion.fights import clips, export
 
 import fnmatch
 
@@ -88,40 +89,6 @@ def test_lowpass_passes_an_empty_signal_through():
     assert hs.lowpass(x, 4000, 500.0) is x
 
 
-def _click_track(bpm: float, offset: float = 0.3, seconds: float = 12.0, sr: int = 11025):
-    """Decaying noise bursts on a strict beat grid; no file, no output."""
-    rng = np.random.default_rng(7)
-    x = np.zeros(int(seconds * sr))
-    period = 60.0 / bpm
-    burst = int(0.03 * sr)
-    env = np.exp(-np.arange(burst) / (0.006 * sr))
-    k = 0
-    while (t0 := offset + k * period) + burst / sr < seconds:
-        i = int(round(t0 * sr))
-        x[i:i + burst] += rng.standard_normal(burst) * env
-        k += 1
-    return x
-
-
-@pytest.mark.parametrize("bpm", [90.0, 128.0])
-def test_onset_envelope_and_tempo_phase(bpm):
-    sr = 11025
-    x = _click_track(bpm, offset=0.3)
-    env, fps = music._onset_envelope(x, sr)
-    assert fps == pytest.approx(sr / 256)
-    assert env.ndim == 1 and len(env) > 0
-    assert env.max() > 0
-
-    got_bpm, phase = music._tempo_and_phase(env, fps)
-    assert got_bpm == pytest.approx(bpm, rel=0.02)
-
-    # The returned phase is the first beat's sample time (the detector's onset lag is corrected).
-    period = 60.0 / got_bpm
-    delta = (phase - 0.3) % period
-    delta = min(delta, period - delta)
-    assert delta < 0.015
-
-
 def test_mix_gain_recovers_the_nvidia_level():
     rng = np.random.default_rng(7)
     track = rng.standard_normal(4000 * 12) * 0.02          # OBS game track
@@ -133,27 +100,10 @@ def test_mix_gain_recovers_the_nvidia_level():
 
 def test_mix_gain_is_clamped():
     track = np.ones(4000) * 0.001
-    from hunt_companion.shorts.align import OBS_MAX_GAIN
+    from hunt_companion.fights.align import OBS_MAX_GAIN
     assert hs.mix_gain(np.ones(4000), track, 0.0) == OBS_MAX_GAIN
     assert hs.mix_gain(np.ones(4000) * 0.0001, track, 0.0) == 1.0
     assert hs.mix_gain(np.ones(10), np.zeros(10), 0.0) == 1.0
-
-
-@pytest.mark.parametrize("mode, clean, has_music, expected", [
-    ("keep", True, True, "mix"),
-    ("keep", True, False, "mix"),
-    ("keep", False, False, "mix"),
-    ("music", True, True, "music"),
-    ("music", False, True, "music"),
-    ("music", True, False, None),
-    ("music", False, False, None),
-    ("auto", True, True, "obs"),
-    ("auto", True, False, "obs"),
-    ("auto", False, True, "mix"),
-    ("auto", False, False, "mix"),
-])
-def test_audio_source(mode, clean, has_music, expected):
-    assert hs.audio_source(mode, clean, has_music) == expected
 
 
 def test_build_timeline_closes_a_gap_between_clips(monkeypatch):
@@ -161,7 +111,7 @@ def test_build_timeline_closes_a_gap_between_clips(monkeypatch):
     from 0), so offsets, pieces and events use the clamped position, not the gapped one."""
     from datetime import datetime, timedelta
     from pathlib import Path
-    from hunt_companion.shorts import merge
+    from hunt_companion.fights import merge
 
     t0 = datetime(2026, 12, 8, 21, 22, 53)
     a = hs.Clip(Path("a.mp4"), t0, 1, True, dur=20.0)
@@ -174,3 +124,23 @@ def test_build_timeline_closes_a_gap_between_clips(monkeypatch):
     assert g.offsets == [0.0, 20.0]
     assert g.pieces == [(a.path, 0.0, 20.0), (b.path, 0.0, 20.0)]
     assert g.events == [(15.0, True), (35.0, True)]
+
+
+@pytest.mark.parametrize("seconds, height, fps", [(8, 1080, 60), (17.5, 720, 60), (37, 720, 30), (120, 540, 30)])
+def test_a_longer_clip_gets_fewer_pixels(seconds, height, fps):
+    kbps, h, f = export.plan(seconds)
+    assert (h, f) == (height, fps)
+    assert (kbps + export.AUDIO_KBPS) * 1000 / 8 * seconds <= export.TARGET < export.LIMIT
+
+
+def test_find_fight_measures_only_its_own_clips(tmp_path, monkeypatch):
+    for name in (KILL_NAME, DEATH_NAME):
+        (tmp_path / name).touch()
+    (tmp_path / "obs").mkdir()
+    (tmp_path / "obs" / f"{KILL_NAME[:-4]}.obs.mkv").touch()
+    measured = []
+    monkeypatch.setattr(clips, "probe_duration", lambda p: measured.append(p.name) or 25.0)
+    g = clips.find_fight(tmp_path, "2026-12-08_212253_kill", [])
+    assert measured == [KILL_NAME]
+    assert [(c.idx, c.kill, c.dur, c.obs is not None) for c in g.clips] == [(36, True, 25.0, True)]
+    assert clips.find_fight(tmp_path, "2026-12-08_212253_death", []) is None

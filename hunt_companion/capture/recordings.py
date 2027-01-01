@@ -9,11 +9,11 @@ Layout in Hunt Clips\\raw\\matches:
 <id> is the Game.log match id (start time, %Y-%m-%d_%H%M%S), so a recording maps to its match.
 
 Rules (Settings > Capture):
-  - keep_after_cut = fights: once every marked fight of a recording has a Short, the full file is
-    replaced by parts around the fights (+-30 s). Stream copy at keyframes (OBS writes one every 2 s).
+  - keep_after_cut = fights: MARKS_IDLE after the marks last changed, the full file is replaced by
+    parts around the marked fights (+-30 s). Stream copy at keyframes (OBS writes one every 2 s).
   - recordings without marks are deleted after keep_days.
-  - beyond max_gb, the oldest recordings go first (never one from the last 24 h, never one with
-    marks that have no Short yet).
+  - beyond max_gb, the oldest recordings go first: never one from the last 24 h and never one with
+    marks, which holds fights the player chose to keep.
 """
 from __future__ import annotations
 
@@ -22,15 +22,17 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 
-from hunt_companion import shorts as hs
+from hunt_companion import fights as hs
 
 log = logging.getLogger("recordings")
 KEEP_AROUND = 30.0      # s kept before/after each fight when trimming
 GROUP_GAP = hs.OVERLAP_GAP
 RECENT = 24 * 3600      # s: never auto-delete a recording younger than this
+MARKS_IDLE = 48 * 3600  # s without a new mark before the rest of the recording goes: time to finish marking
 
 
 def rec_dir(base: Path) -> Path:
@@ -105,16 +107,12 @@ def mark_groups(rec: hs.Recording) -> list[list[float]]:
     return out
 
 
-def pending_marks(base: Path, rec: hs.Recording) -> bool:
-    """True if some marked fight of this recording has no Short yet."""
-    if not rec.marks:
+def marks_idle(base: Path, rec: hs.Recording) -> bool:
+    """True once the player is done marking: nothing changed for MARKS_IDLE."""
+    try:
+        return time.time() - marks_path(base, rec.id).stat().st_mtime > MARKS_IDLE
+    except OSError:
         return False
-    names = set()
-    events = hs.load_events(base / "raw")
-    for g in hs.group_clips(events):
-        if any(c.rec is not None and c.rec.id == rec.id for c in g.clips) and any(c.kill for c in g.clips):
-            names.add(g.name)
-    return any(not (base / "shorts" / f"{n}.mp4").exists() for n in names)
 
 
 def first_video_pts(path: Path) -> float:
@@ -201,7 +199,7 @@ def apply_rules(base: Path, cfg: dict) -> None:
             if age > cfg["keep_days"] * 86400:
                 delete(base, rec, f"no marks after {cfg['keep_days']:.0f} days")
                 continue
-        elif cfg["keep_after_cut"] == "fights" and not pending_marks(base, rec):
+        elif cfg["keep_after_cut"] == "fights" and marks_idle(base, rec):
             if trim_to_fights(base, rec):
                 try:  # the meta lists the cut parts now; this object points at the deleted full file
                     rec = next(r for r in hs.load_recordings(base / "raw") if r.id == rec.id)
@@ -213,7 +211,7 @@ def apply_rules(base: Path, cfg: dict) -> None:
     for rec in sorted(keep, key=lambda r: r.start):
         if total <= cap:
             break
-        if (now - rec.start).total_seconds() < RECENT or pending_marks(base, rec):
+        if (now - rec.start).total_seconds() < RECENT or rec.marks:
             continue
         total -= size_of(rec)
         delete(base, rec, f"over the {cfg['max_gb']:.0f} GB limit")

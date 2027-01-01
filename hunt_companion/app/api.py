@@ -1,4 +1,4 @@
-"""The app's state and actions behind the HTTP API: clips, fights, matches, stats, music, loadouts, renders, settings."""
+"""The app's state and actions behind the HTTP API: clips, fights, matches, stats, loadouts, settings."""
 from __future__ import annotations
 
 import ctypes
@@ -23,7 +23,7 @@ from hunt_companion import gamelog
 from hunt_companion import maps
 from hunt_companion import processes
 from hunt_companion import summary
-from hunt_companion import shorts as hs
+from hunt_companion import fights as hs
 from hunt_companion import stats
 from hunt_companion import steam
 from hunt_companion import updates
@@ -32,10 +32,11 @@ from hunt_companion.capture.watcher import nvidia_status
 
 from hunt_companion.paths import ROOT, SCRIPTS, command, program
 from hunt_companion.app import startup
-from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, recycle, reveal
+from hunt_companion.app.winshell import NO_WINDOW, copy_files, dir_size, mutex_exists, recycle, reveal
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 
 log = logging.getLogger("app")
+CACHES = ("thumbs", "posters", "obs", "copy")  # folders in the app cache, all made again when needed
 UPDATE_RETRY = 3600.0  # s before a failed background update check is tried again
 
 
@@ -94,7 +95,7 @@ class App:
     def __init__(self, dirs: appdirs.Dirs):
         self.dirs = dirs
         self.base = dirs.base  # config.load/save: None = the default app root
-        self.raw, self.shorts, self.work, self.music = dirs.raw, dirs.shorts, dirs.work, dirs.music
+        self.raw, self.work = dirs.raw, dirs.work
         self.cache = dirs.app_cache
         self.cache.mkdir(parents=True, exist_ok=True)
         self.procs = Cached(processes.names, 2.0, set(), name="processes")
@@ -114,8 +115,8 @@ class App:
         self.maps_dir = self.data_dir / "maps"
         self.map_points = maps.MapPoints(self.data_dir / "map_points.json")
         self._items: tuple[float, dict] | None = None
-        self.job: dict | None = None
-        self.job_lock = threading.Lock()
+        self.making: dict | None = None  # the clip being made for the clipboard (copy_clip)
+        self.making_lock = threading.Lock()
         self.gen_locks: dict[str, threading.Lock] = {}
         self.gen_lock = threading.Lock()
         self._update_lock = threading.Lock()  # one background update check at a time
@@ -189,24 +190,14 @@ class App:
             "watcher": {"running": self.watcher_running(), "log": self.watcher_log()},
             "obs": self.obs.get(),
             "nvidia": self.nvidia.get(),
-            "job": self.job,
+            "copy": self.making,
             "paths": {"base": str(self.dirs.media), "app": str(self.dirs.app), "config": str(self.dirs.config),
-                      "raw": str(self.raw), "shorts": str(self.shorts)},
+                      "raw": str(self.raw)},
         }
 
     # ---- library ------------------------------------------------------------------------------
     def clips(self) -> list[hs.Clip]:
-        out = []
-        for p in self.raw.glob("*.mp4"):
-            c = hs.clip_from_name(p)  # never select clips by glob pattern, see CLAUDE.md
-            if c is None:
-                continue
-            obs = self.raw / "obs" / f"{p.stem}.obs.mkv"
-            c.obs = obs if obs.exists() else None
-            out.append(c)
-        out.sort(key=lambda c: (c.time, c.idx))
-        hs.mark_deaths(out, self.matches.get())  # kill/death from Game.log, not the clip's language
-        return hs.with_marks(out, self.recordings.get())  # + manual marks on full-match recordings
+        return hs.scan(self.raw, self.matches.get(), self.recordings.get())
 
     def _recordings(self) -> list[hs.Recording]:
         return hs.load_recordings(self.raw)
@@ -222,33 +213,20 @@ class App:
             m = next((m for m in matches if m.contains(g.clips[0].time)), None)
             # sidebar sections: the match (from Game.log), else the day
             session = f"{m.start:%a %d %b · %H:%M} · {m.map_name}" if m else f"{g.clips[0].time:%Y-%m-%d}"
-            short = self.shorts / f"{g.name}.mp4"
-            info_p = self.work / g.name / "info.json"
-            try:
-                info = json.loads(info_p.read_text(encoding="utf-8")) if info_p.exists() else {}
-            except (OSError, ValueError):
-                info = {}
             # a mark's "file" is the whole match recording: not counted as this fight's size
             size = sum(c.path.stat().st_size + (c.obs.stat().st_size if c.obs else 0) for c in g.clips
                        if not c.is_mark and c.path.exists())
-            sst = short.stat() if short.exists() else None
             rec_ids = sorted({c.rec.id for c in g.clips if c.rec})
             res.append({
                 "id": g.name, "time": g.clips[0].time.isoformat(), "session": session,
                 "kills": sum(c.kill for c in g.clips), "deaths": sum(not c.kill for c in g.clips),
-                "thumb_url": f"/media/thumb/{q(g.name)}.jpg", "audio_source": info.get("audio_source"),
-                "layout": info.get("layout"), "music": info.get("music"),
-                "music_credit": self.music_credit(info.get("music")),
+                "thumb_url": f"/media/thumb/{q(g.name)}.jpg",
                 "weapon": self.records.data["fights"].get(g.name),
                 "favorite": g.name in self.favorites.items,
                 "has_obs": any(c.obs for c in g.clips), "all_obs": all(c.obs for c in g.clips),
-                "size": size + (sst.st_size if sst else 0),
+                "size": size,
                 "match": {"id": m.id, "map": m.map, "map_name": m.map_name, "start": m.start.isoformat(),
                           "end": m.end.isoformat() if m.end else None, "kind": m.kind} if m else None,
-                "short": {"url": f"/media/shorts/{q(short.name)}?v={int(sst.st_mtime)}",
-                          "poster_url": f"/media/shortposter/{q(g.name)}.jpg?v={int(sst.st_mtime)}",
-                          "mtime": datetime.fromtimestamp(sst.st_mtime).isoformat(timespec="seconds"),
-                          "size": sst.st_size} if sst else None,
                 "recordings": rec_ids,
                 "clips": [self.mark_json(c) if c.is_mark else {
                     "idx": c.idx, "name": c.path.name, "time": c.time.isoformat(), "kill": c.kill,
@@ -262,7 +240,7 @@ class App:
                 } for c in g.clips],
             })
         res.reverse()
-        return {"layouts": list(hs.LAYOUTS), "groups": res, "defaults": self.cfg["shorts"]}
+        return {"groups": res}
 
     # ---- full-match recordings (manual mode) ---------------------------------------------------
     def mark_json(self, c: hs.Clip) -> dict:
@@ -321,8 +299,7 @@ class App:
         groups = []
         for g in hs.group_clips(self.clips()):
             if any(c.rec is rec or (c.rec and c.rec.id == rec.id) for c in g.clips):
-                groups.append({"id": g.name, "has_short": (self.shorts / f"{g.name}.mp4").exists(),
-                               "kills": sum(c.kill for c in g.clips)})
+                groups.append({"id": g.name, "kills": sum(c.kill for c in g.clips)})
         return {
             "id": rec.id, "start": rec.start.isoformat(), "duration": round(end, 3), "map": rec.map,
             "map_name": gamelog.MAP_NAMES.get(rec.map or "", (rec.map or "Unknown map").title()),
@@ -537,15 +514,6 @@ class App:
         return self.generate(self.cache / "posters" / f"{stem}.jpg",
                              ["-sseof", "-5.5", "-i", str(src), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "3"])
 
-    def short_poster(self, gid: str) -> Path | None:
-        src = self.shorts / f"{gid}.mp4"
-        if not src.exists():
-            return None
-        out = self.cache / "posters" / f"short_{gid}.jpg"
-        if out.exists() and out.stat().st_mtime < src.stat().st_mtime:
-            out.unlink(missing_ok=True)  # re-rendered since
-        return self.generate(out, ["-ss", "1.0", "-i", str(src), "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "3"])
-
     def obs_has_video(self, src: Path) -> bool:
         st = src.stat()
         key = (str(src), st.st_size, int(st.st_mtime))
@@ -625,18 +593,10 @@ class App:
         one = len(parts) == 1
         if kind == "raw" and one:
             p = self.raw / parts[0]
-        elif kind == "shorts" and one:
-            p = self.shorts / parts[0]
-        elif kind == "music" and one:
-            p = self.music / parts[0]
-            if p.suffix.lower() not in hs.MUSIC_EXT:
-                return None
         elif kind == "thumb" and one and parts[0].endswith(".jpg"):
             return self.thumb(parts[0][:-4])
         elif kind == "poster" and one and parts[0].endswith(".jpg"):
             return self.poster(parts[0][:-4])
-        elif kind == "shortposter" and one and parts[0].endswith(".jpg"):
-            return self.short_poster(parts[0][:-4])
         elif kind == "obs" and len(parts) == 2:
             return self.obs_media(parts[0], parts[1])
         elif kind == "rec" and one and parts[0].endswith(".rec.mkv"):
@@ -657,24 +617,16 @@ class App:
             self.favorites.update(remove=[gid])
         return {"ok": True, "favorite": on}
 
-    def delete(self, gid: str, what: str) -> dict:
-        """what = short: only the rendered Short; fight: clips + OBS replays + Short + work files.
-        Everything goes to the Recycle Bin (undoable)."""
+    def delete(self, gid: str) -> dict:
+        """A whole fight: its clips and OBS replays go to the Recycle Bin (undoable)."""
         if not gid or Path(gid).name != gid or gid in (".", ".."):
-            return {"error": "unknown fight"}  # a fight id is a file name in shorts\, never a path
-        if self.job and self.job["state"] == "running" and self.job["group"] == gid:
-            return {"error": "this fight is rendering"}
+            return {"error": "unknown fight"}  # a fight id names files in the caches, never a path
+        if self.making and self.making["state"] == "running" and self.making["group"] == gid:
+            return {"error": "wait until this fight's clip is copied"}
         g = self.find_group(gid)
-        short = self.shorts / f"{gid}.mp4"
-        if what == "short":
-            if not short.exists():
-                return {"error": "no Short for this fight"}
-            recycle([short])
-            log.info("deleted Short %s", short.name)
-            return {"ok": True}
-        if what != "fight" or not g:
-            return {"error": "unknown fight" if not g else "what must be short or fight"}
-        paths = [short, self.work / gid, self.cache / "thumbs" / f"{gid}.jpg"]
+        if not g:
+            return {"error": "unknown fight"}
+        paths = [self.work / gid, self.cache / "thumbs" / f"{gid}.jpg", self.cache / "copy" / f"{gid}.mp4"]
         for c in g.clips:
             if c.is_mark:
                 continue  # a mark's file is the whole match recording: only the mark goes (below)
@@ -701,28 +653,26 @@ class App:
         obs = sz(self.raw / "obs")
         recs = sz(self.raw / hs.REC_DIR)
         parts = {
-            "clips": sz(self.raw) - obs - recs, "obs": obs, "recordings": recs, "shorts": sz(self.shorts), "music": sz(self.music),
+            "clips": sz(self.raw) - obs - recs, "obs": obs, "recordings": recs,
             "work": work_groups,
-            "app_cache": sum(sz(self.cache / d) for d in ("thumbs", "posters", "obs")),
+            "app_cache": sum(sz(self.cache / d) for d in CACHES),
         }
         free = shutil.disk_usage(self.dirs.media if self.dirs.media.exists() else self.dirs.media.anchor)
         return {"parts": parts, "total": sum(parts.values()), "free": free.free, "disk": free.total}
 
     def clean(self, what: str) -> dict:
-        """Delete regenerable caches. app_cache: thumbnails/posters/OBS remuxes; work: per-fight
-        intermediate files (merged video, wavs) - info.json is kept."""
-        if self.job and self.job["state"] == "running":
-            return {"error": "wait until the render finishes"}
+        """Delete regenerable caches. app_cache: thumbnails, posters, OBS remuxes and copied clips;
+        work: the per-fight folders that versions with Shorts left behind."""
+        if self.making and self.making["state"] == "running":
+            return {"error": "wait until the clip is copied"}
         before = self._disk()["parts"]
         if what == "app_cache":
-            for d in ("thumbs", "posters", "obs"):
+            for d in CACHES:
                 shutil.rmtree(self.cache / d, ignore_errors=True)
         elif what == "work":
             for e in os.scandir(self.work):
                 if e.is_dir() and not e.name.startswith("_"):
-                    for f in Path(e.path).iterdir():
-                        if f.is_file() and f.name != "info.json":
-                            f.unlink(missing_ok=True)
+                    shutil.rmtree(e.path, ignore_errors=True)
         else:
             return {"error": "unknown cache"}
         self.disk.invalidate()
@@ -760,41 +710,6 @@ class App:
 
     def loadouts(self) -> dict:
         return {"loadouts": self.records.data["loadouts"], "nights": self.records.data["nights"]}
-
-    def music_credit(self, name: str | None) -> str | None:
-        """The attribution line a Short's description needs for this track (CC BY), else None."""
-        if not name:
-            return None
-        lic = self.music / (name + ".licence.json")
-        try:
-            r = json.loads(lic.read_text("utf-8"))
-        except (OSError, ValueError):
-            return None
-        return r.get("attribution") if str(r.get("licence", "")).upper().startswith("CC BY") else None
-
-    def music_pack(self) -> dict:
-        """Download the free starter pack (tools/music_pack.py) into the music folder, in the background."""
-        st = getattr(self, "_pack", None)
-        if st and st.get("running"):
-            return {"pack": st}
-        self._pack = st = {"running": True, "error": None}
-
-        def run():
-            try:
-                r = subprocess.run([sys.executable, str(ROOT / "tools" / "music_pack.py"), "--dest", str(self.music)],
-                                   cwd=ROOT, capture_output=True, text=True, timeout=900,
-                                   creationflags=subprocess.CREATE_NO_WINDOW)
-                if r.returncode:
-                    lines = [l for l in (r.stdout + r.stderr).splitlines() if l.strip()]
-                    st["error"] = lines[-1] if lines else f"exit code {r.returncode}"
-                    log.warning("music pack: %s", r.stdout[-2000:] + r.stderr[-2000:])
-            except Exception as e:
-                st["error"] = str(e)
-            finally:
-                st["running"] = False
-
-        threading.Thread(target=run, daemon=True).start()
-        return {"pack": st}
 
     # ---- map layer ----------------------------------------------------------------------------
     def maps_info(self) -> dict:
@@ -871,33 +786,6 @@ class App:
         webbrowser.open(url)
         return {"ok": True}
 
-    def music_list(self) -> dict:
-        out = []
-        if self.music.is_dir():
-            for p in sorted(self.music.iterdir()):
-                if p.suffix.lower() in hs.MUSIC_EXT and p.is_file():
-                    t = {"name": p.name, "size": p.stat().st_size, "url": f"/media/music/{q(p.name)}"}
-                    lic = p.with_name(p.name + ".licence.json")  # written by tools/music_pack.py
-                    if lic.is_file():
-                        try:
-                            r = json.loads(lic.read_text("utf-8"))
-                            t["licence"] = {k: r.get(k) for k in ("title", "artist", "year", "licence",
-                                                                  "licence_url", "source_page", "attribution")}
-                        except (OSError, ValueError):
-                            pass
-                    out.append(t)
-        used = {}
-        for info in self.work.glob("*/info.json"):
-            try:
-                m = json.loads(info.read_text("utf-8")).get("music")
-            except (OSError, ValueError):
-                continue
-            if m:
-                used[m] = used.get(m, 0) + 1
-        for t in out:
-            t["used"] = used.get(t["name"], 0)
-        return {"tracks": out, "folder": str(self.music), "pack": getattr(self, "_pack", None)}
-
     # ---- settings -----------------------------------------------------------------------------
     def settings(self) -> dict:
         """The config for the Settings tab, with Windows' answer on whether we start at sign-in: the
@@ -959,8 +847,8 @@ class App:
         """Run scripts\\update.ps1 for the newest cached release in a console of its own: it stops
         the app and the watcher, updates the checkout and starts them again, so it must outlive us
         (CREATE_NEW_CONSOLE keeps the progress visible and the process independent of the app)."""
-        if self.job and self.job["state"] == "running":
-            return {"error": "wait until the render finishes"}
+        if self.making and self.making["state"] == "running":
+            return {"error": "wait until the clip is copied"}
         latest = updates.cached_info(self.data_dir / "update.json", __version__).get("latest")
         if not latest or not updates.is_newer(latest, __version__):
             return {"error": "no newer release to install"}
@@ -974,58 +862,43 @@ class App:
         return {"ok": True, "tag": latest}
 
     # ---- actions ------------------------------------------------------------------------------
-    def render(self, gid: str, layout: str, music_vol: float, audio: str, recording: str | None = None) -> tuple[int, dict]:
-        """Render one fight (--group), or every marked fight of a recording that has no Short yet."""
-        if layout not in hs.LAYOUTS:
-            return 400, {"error": f"unknown layout {layout}"}
-        if audio not in ("auto", "music", "keep"):
-            return 400, {"error": f"unknown audio {audio}"}
-        if recording and not self.find_recording(recording):
-            return 404, {"error": "unknown recording"}
-        with self.job_lock:
-            if self.job and self.job["state"] == "running":
-                return 409, {"error": f"already rendering {self.job['group']}"}
-            self.job = {"id": uuid.uuid4().hex[:8], "group": gid or f"recording {recording}", "state": "running",
-                        "log": [], "started": datetime.now().isoformat(timespec="seconds"), "ended": None,
-                        "stage": "start", "pct": None, "stages": [], "audio": audio, "recording": recording, "layout": layout}
-        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.dirs.base_args(),
-               "--layout", layout, "--music-vol", f"{max(0.0, min(1.0, music_vol)):.2f}", "--audio", audio]
-        if recording:
-            cmd += ["--recording", recording]  # new fights only; existing Shorts are kept
-        else:
-            cmd += ["--group", gid, "--force"]
-            if gid.endswith("_death"):  # no kill in this fight: render skips those unless --all
-                cmd.append("--all")
-        threading.Thread(target=self._run_job, args=(self.job, cmd), daemon=True, name="render").start()
-        return 202, {"job": self.job}
+    def copy_clip(self, gid: str) -> dict:
+        """Put a small video of the fight on the clipboard (fights/export.py), ready to paste in a
+        chat. It is made once and kept in the cache. Returns {"copy": ...}, the state the page polls."""
+        if not gid or not self.find_group(gid):
+            return {"error": "unknown fight"}
+        with self.making_lock:
+            if self.making and self.making["state"] == "running":
+                return {"error": "another clip is being made"}
+            self.making = made = {"id": uuid.uuid4().hex[:8], "group": gid, "state": "running", "size": None,
+                                  "game_sound": None, "error": None}
+        threading.Thread(target=self._copy_clip, args=(made,), daemon=True, name="copy clip").start()
+        return {"copy": made}
 
-    def _run_job(self, job: dict, cmd: list[str]):
+    def _copy_clip(self, made: dict) -> None:
+        out = self.cache / "copy" / f"{made['group']}.mp4"
+        note = out.with_suffix(".json")
         try:
-            p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                 encoding="utf-8", errors="replace",
-                                 creationflags=NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
-            for line in p.stdout:  # text mode splits ffmpeg's \r progress updates into lines too
-                line = line.rstrip()
-                if not line:
-                    continue
-                if line.startswith("@@progress "):
-                    try:
-                        ev = json.loads(line[11:])
-                    except ValueError:
-                        continue
-                    job["stage"], job["pct"] = ev["stage"], None
-                    if ev["stage"] not in job["stages"]:
-                        job["stages"] = job["stages"] + [ev["stage"]]
-                    continue
-                job["log"] = (job["log"] + [line])[-200:]
-            job["state"] = "done" if p.wait() == 0 else "failed"
+            if not (out.exists() and note.exists()):
+                r = subprocess.run([sys.executable, "-m", "hunt_companion", "clip", *self.dirs.base_args(),
+                                    "--group", made["group"], "--out", str(out)], cwd=ROOT, capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace",
+                                   creationflags=NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+                line = next((l for l in r.stdout.splitlines() if l.startswith("@@clip ")), None)
+                if r.returncode or not line:
+                    log.warning("clip %s: %s", made["group"], (r.stdout + r.stderr)[-2000:])
+                    last = [l for l in r.stderr.splitlines() if l.strip()]
+                    raise RuntimeError(last[-1] if last else "the clip could not be made")
+                note.write_text(line[len("@@clip "):], "utf-8")
+            made["game_sound"] = json.loads(note.read_text("utf-8"))["game_sound"]
+            made["size"] = out.stat().st_size
+            copy_files([out])
+            made["state"] = "done"
+            if self.tray and not self.window_visible():
+                self.tray.notify("Clip copied", "Paste it in a chat with Ctrl+V.", payload=made["group"])
         except Exception as e:
-            log.exception("render job")
-            job["log"].append(f"error: {e}")
-            job["state"] = "failed"
-        job["ended"] = datetime.now().isoformat(timespec="seconds")
-        if job["state"] == "failed":
-            log.warning("render %s failed:\n%s", job["group"], "\n".join(job["log"][-15:]))
+            log.warning("copy clip %s: %s", made["group"], e)
+            made["error"], made["state"] = str(e), "failed"
 
     def watcher(self, action: str) -> dict:
         if action == "start":
@@ -1038,7 +911,7 @@ class App:
         return {"ok": True}
 
     def open(self, kind: str, name: str | None) -> dict:
-        folder = {"shorts": self.shorts, "raw": self.raw, "base": self.dirs.media, "app": self.dirs.app, "music": self.music,
+        folder = {"raw": self.raw, "base": self.dirs.media, "app": self.dirs.app,
                   "obs": self.raw / "obs", "maps": self.maps_dir}.get(kind)
         if folder is None:
             return {"error": "bad kind"}
@@ -1095,7 +968,6 @@ class App:
         hunt = "running" if st["hunt_running"] else "not running"
         obs = st["obs"]
         obs_txt = ("replay buffer on" if obs["replay_active"] else "connected") if obs["connected"] else "not running"
-        job = self.job
         items = [
             ("Open Hunt Companion", lambda: self.focus(), {"default": True}),
             None,
@@ -1103,13 +975,10 @@ class App:
             (f"Hunt: {hunt}", None),
             (f"OBS: {obs_txt}", None),
         ]
-        if job and job["state"] == "running":
-            items.append((f"Rendering {job['group']}…", None))
         items += [
             None,
             ("Stop watcher" if w_on else "Start watcher", lambda: (self.watcher("stop" if w_on else "start"),
                                                                      time.sleep(1.5), self.update_tray())),
-            ("Open Shorts folder", lambda: self.open("shorts", None)),
             ("Open clips folder", lambda: self.open("raw", None)),
             None,
             ("Quit (watcher keeps capturing)" if w_on else "Quit", lambda: self.quit()),
@@ -1123,7 +992,6 @@ class App:
             return
         st = self.status()
         w_on = st["watcher"]["running"]
-        job = self.job
         if not w_on:
             state, tip = "off", "Hunt Companion - watcher stopped (no capture)"
         elif st["hunt_running"] and not st["obs"]["replay_active"] and self.cfg["watcher"]["use_obs"]:
@@ -1133,43 +1001,16 @@ class App:
         else:
             state = "ok"
             tip = "Hunt Companion - watcher running" + (" · Hunt running" if st["hunt_running"] else "")
-        if job and job["state"] == "running":
-            tip += " · rendering"
         self.tray.set_state(state, tip)
 
     def background(self):
-        """Tray state + 'new Short' toasts (Shorts rendered by the watcher or by this app)."""
-        def snapshot():
-            return {p.name: (p.stat().st_mtime, p.stat().st_size) for p in self.shorts.glob("*.mp4")} \
-                if self.shorts.is_dir() else {}
-        seen, pending = snapshot(), {}
+        """Keep the tray's state fresh."""
         while not self.quitting:
             try:
                 self.update_tray()
-                now = snapshot()
-                for name, sig in now.items():
-                    if seen.get(name) == sig:
-                        continue
-                    if pending.get(name) == sig:  # unchanged for one poll: finished writing
-                        seen[name] = sig
-                        pending.pop(name)
-                        self.short_ready(name[:-4])
-                    else:
-                        pending[name] = sig
             except Exception:
                 log.exception("background loop")
             time.sleep(4)
-
-    def short_ready(self, gid: str):
-        log.info("Short ready: %s", gid)
-        if not self.tray or not self.cfg["app"]["notify_shorts"] or self.window_visible():
-            return
-        m = re.match(r"(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)(\d\d)_(.+)$", gid)
-        what = m[7].replace("_", " ") if m else "fight"
-        when = f"{m[4]}:{m[5]}" if m else ""
-        mt = next((x for x in self.matches.value or [] if m and x.contains(datetime(*map(int, m.groups()[:6])))), None)
-        where = f" · {mt.map_name}" if mt else ""
-        self.tray.notify("Short ready", f"{when}{where} · {what}. Click to open it.", payload=gid)
 
 def q(s: str) -> str:
     return urllib.parse.quote(s, safe="")
