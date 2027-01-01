@@ -11,6 +11,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from hunt_companion import processes
+
 log = logging.getLogger("obs")
 
 APPDATA = Path(os.environ.get("APPDATA", ""))
@@ -76,12 +78,6 @@ def obs_exe() -> Path | None:
     return None
 
 
-def process_running(exe: str) -> bool:
-    r = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {exe}", "/NH", "/FO", "CSV"],
-                       capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    return exe.lower() in r.stdout.lower()
-
-
 def ws_settings() -> dict:
     """obs-websocket's config.json ({} when it is missing, unreadable or not a JSON object)."""
     try:
@@ -115,7 +111,7 @@ def sync_encoder(quality: str | None = None) -> bool:
     OBS would overwrite the file on exit). Returns True when the file changed."""
     global _VENDOR
     pdir = OBS_CFG / "basic" / "profiles" / PROFILE
-    if not (pdir / "basic.ini").exists() or process_running("obs64.exe"):
+    if not (pdir / "basic.ini").exists() or processes.running("obs64.exe"):
         return False  # no profile yet (obs_setup writes it) or OBS already has its settings loaded
     if quality is None:
         try:
@@ -163,7 +159,9 @@ def launch(start_replay: bool = True) -> None:
     if start_replay:
         args.append("--startreplaybuffer")
     # OBS must be started from its bin dir or it can't find its data files.
-    subprocess.Popen(args, cwd=exe.parent, creationflags=subprocess.DETACHED_PROCESS)
+    # Normal priority on purpose: a child inherits the watcher's low one, and OBS would drop frames.
+    subprocess.Popen(args, cwd=exe.parent,
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.NORMAL_PRIORITY_CLASS)
     log.info("launched OBS (%s profile)", PROFILE)
 
 
@@ -171,7 +169,7 @@ def ensure_running(start_replay: bool = True, wait: float = 45.0):
     """Connect to OBS, launching it if needed. Returns a ReqClient (raises on failure)."""
     cl = connect()
     if cl is None:
-        if not process_running("obs64.exe"):
+        if not processes.running("obs64.exe"):
             launch(start_replay)
         deadline = time.time() + wait
         while cl is None and time.time() < deadline:

@@ -14,7 +14,7 @@ function scheduleStatsPoll(delay) {
   polls.statsTimer = window.setTimeout(function () {
     polls.statsTimer = null;
     fetchMatches();
-  }, delay);
+  }, pollDelay(delay));
 }
 
 async function fetchMatches() {
@@ -30,7 +30,7 @@ async function fetchMatches() {
   }
   polls.statsInFlight = true;
   try {
-    const data = await requestJson("/api/matches");
+    const data = await requestJson("/api/matches", { timeout: 180000 });
     if (!data || typeof data !== "object" || !Array.isArray(data.matches)) {
       throw new Error("Bad matches response");
     }
@@ -134,6 +134,15 @@ function groupChipLabel(id) {
   return text.length > 18 ? "…" + text.slice(-17) : text;
 }
 
+// A failed join or a visit to the shooting range: listed, never counted (gamelog.NOT_PLAYED).
+function notPlayed(match) {
+  return match.kind === "aborted" || match.kind === "range";
+}
+
+const MODE_NAMES = {
+  hunt: "Bounty Hunt", clash: "Bounty Clash", quickplay: "Quickplay", training: "Training", range: "Shooting range"
+};
+
 function buildStatsModel(data) {
   const matches = (Array.isArray(data.matches) ? data.matches : []).filter(function (match) {
     return match && typeof match === "object";
@@ -167,7 +176,7 @@ function buildStatsModel(data) {
   let clipDeaths = 0;
   matches.forEach(function (match) {
     const start = parseIso(match.start);
-    if (!cutoff || (start && start.getTime() >= cutoff.getTime())) {
+    if (match.captured !== false && (!cutoff || (start && start.getTime() >= cutoff.getTime()))) {
       clipKills += num(match.kills);
       clipDeaths += num(match.deaths);
     }
@@ -186,7 +195,7 @@ function buildStatsModel(data) {
   let durationCount = 0;
   matches.forEach(function (match) {
     const minutes = maybeNum(match.minutes);
-    if (minutes !== null && match.kind !== "aborted") {
+    if (minutes !== null && !notPlayed(match)) {
       durationSum += minutes;
       durationCount += 1;
     }
@@ -203,7 +212,7 @@ function buildStatsModel(data) {
   const mapSummary = data.map_summary && typeof data.map_summary === "object" ? data.map_summary : {};
   const mapEntries = new Map();
   matches.forEach(function (match) {
-    if (match.kind === "aborted") return; // failed join: not a match played
+    if (notPlayed(match)) return;
     const name = String(match.map_name || match.map || "Unknown");
     let entry = mapEntries.get(name);
     if (!entry) {
@@ -258,6 +267,23 @@ function buildStatsModel(data) {
       return b.minutes - a.minutes || b.matches - a.matches;
     });
 
+  // The same columns per game mode, from the server's mode_* counts.
+  const modeKd = data.mode_kd && data.mode_kd.maps ? data.mode_kd.maps : {};
+  const modes = Object.entries(data.modes && typeof data.modes === "object" ? data.modes : {})
+    .map(function (pair) {
+      const key = pair[0], raw = pair[1];
+      const kd = modeKd[key] || {};
+      const money = data.mode_summary && data.mode_summary[key] ? data.mode_summary[key].dollars : null;
+      return {
+        name: MODE_NAMES[key] || key, matches: num(raw.matches), minutes: num(raw.minutes),
+        extracted: num(raw.extracted), died: num(raw.died),
+        kills: num(kd.kills), deaths: num(kd.deaths), kdMatches: num(kd.matches),
+        dollars: money ? maybeNum(money.per_match) : null, dollarsN: money ? num(money.n) : 0,
+        share: mapMinutesTotal > 0 ? (num(raw.minutes) / mapMinutesTotal) * 100 : null
+      };
+    })
+    .sort(function (a, b) { return b.matches - a.matches; });
+
   const today = new Date(Date.now() - NIGHT_START_H * 3600000); // tonight's session
   today.setHours(0, 0, 0, 0);
   const days = [];
@@ -276,7 +302,7 @@ function buildStatsModel(data) {
   });
   matches.forEach(function (match) {
     const start = parseIso(match.start);
-    if (!start || match.kind === "aborted") return;
+    if (!start || notPlayed(match)) return;
     // a "night" runs 06:00 to 06:00, so a session past midnight counts once
     const night = new Date(start.getTime() - NIGHT_START_H * 3600000);
     const day = dayMap.get(dateKeyLocal(night));
@@ -335,6 +361,10 @@ function buildStatsModel(data) {
     cutoffLabel: cutoffLabel,
     averageMinutes: averageMinutes,
     maps: maps,
+    modes: modes,
+    waits: data.waits && typeof data.waits === "object" ? data.waits : null,
+    records: data.records && typeof data.records === "object" ? data.records : null,
+    steamMinutes: maybeNum(data.steam_minutes),
     days: days,
     maxDay: maxDay,
     chartTotal: chartTotal,
@@ -369,11 +399,12 @@ function sinceText(iso) {
 function statsTilesHtml(model) {
   const kdText = model.kd === null ? "—" : model.kd.toFixed(2);
   const logSince = sinceText(model.coverage.gamelog_since);
-  const clipSince = model.cutoff ? sinceText(model.coverage.clips_since || model.cutoff.toISOString()) : "";
+  const clipSince = model.cutoff ? clipsSpan(model.coverage) : "";
   const clipSub = clipSince ? "clips " + clipSince : "no clips yet";
   return (
     statTile("Matches played", formatInt(model.matchCount), logSince ? "Game.log " + logSince : "Game.log", "") +
-    statTile("Hours played", (model.totalMinutes / 60).toFixed(1) + " h", logSince ? "Game.log " + logSince : "Game.log", "") +
+    statTile("Hours in matches", (model.totalMinutes / 60).toFixed(1) + " h",
+      model.steamMinutes ? formatInt(model.steamMinutes / 60) + " h on Steam, menus included" : "Game.log " + logSince, "") +
     // summary screens add kills too, but they start after clip capture, so the clip date covers both
     statTile("Kills", formatInt(model.kills), clipSub, "kills") +
     statTile("Deaths", formatInt(model.deaths), clipSub, "deaths") +
@@ -390,6 +421,18 @@ function statsTilesHtml(model) {
   );
 }
 
+// "since 8 Dec", or "8 Dec to 17 Dec" when the newest clip is more than CLIPS_STALE_DAYS old: capture
+// stopped (watcher or Highlights off) and the numbers no longer move.
+const CLIPS_STALE_DAYS = 3;
+
+function clipsSpan(coverage) {
+  const last = parseIso(coverage.clips_until);
+  const first = parseIso(coverage.clips_since);
+  return first && last && Date.now() - last.getTime() > CLIPS_STALE_DAYS * 86400000
+    ? formatDayLabel(first) + " to " + formatDayLabel(last)
+    : sinceText(coverage.clips_since);
+}
+
 // One chip per data source: what it covers and since when. Every number on the page names one of these.
 function statsSourcesHtml(model) {
   const c = model.coverage;
@@ -404,7 +447,7 @@ function statsSourcesHtml(model) {
     '<div class="stats-sources">' +
     chip("Game.log", c.gamelog_matches, sinceText(c.gamelog_since),
       "Map, length and whether you extracted or died, for every match the game logged") +
-    chip("Clips", c.clip_matches, sinceText(c.clips_since),
+    chip("Clips", c.clip_matches, clipsSpan(c),
       "Kills and deaths from NVIDIA highlight clips, since clip capture began") +
     chip("Summary screens", c.summary_matches, sinceText(c.summary_since),
       "XP, Hunt Dollars, bounty, monsters, Blood Bonds, event points and Judgment Marks read from the screen after each match") +
@@ -412,7 +455,7 @@ function statsSourcesHtml(model) {
   );
 }
 
-function statsMapTotal(maps, dollars) {
+function statsMapTotal(maps, dollars, modeRows) {
   const sum = function (key) {
     return maps.reduce(function (n, entry) { return n + (Number(entry[key]) || 0); }, 0);
   };
@@ -424,14 +467,14 @@ function statsMapTotal(maps, dollars) {
     '<td class="num">' + escapeHtml(formatInt(kills)) + '</td><td class="num">' + escapeHtml(formatInt(deaths)) + "</td>" +
     '<td class="num"><span class="kd">' + (deaths ? (kills / deaths).toFixed(2) : kills ? "∞" : "—") + "</span></td>" +
     '<td class="num money">' + (money ? "$" + escapeHtml(formatInt(money)) : '<span class="muted-dash">—</span>') +
-    "</td></tr></tfoot>"
+    "</td></tr>" + modeRows + "</tfoot>"
   );
 }
 
 function statsMapHtml(model) {
-  const clipSince = sinceText(model.coverage.clips_since);
-  const rows = model.maps.length
-    ? model.maps
+  const clipSince = clipsSpan(model.coverage);
+  const rowsOf = function (entries) {
+    return entries
         .map(function (entry) {
           const share = entry.share;
           const width = share === null ? 0 : Math.min(100, Math.max(0, share));
@@ -470,7 +513,10 @@ function statsMapHtml(model) {
             "</td></tr>"
           );
         })
-        .join("")
+        .join("");
+  };
+  const rows = model.maps.length
+    ? rowsOf(model.maps)
     : '<tr><td class="map-empty" colspan="8">No map data yet.</td></tr>';
 
   return (
@@ -491,8 +537,10 @@ function statsMapHtml(model) {
     "<tbody>" +
     rows +
     "</tbody>" +
-    (model.maps.length > 1 ? statsMapTotal(model.maps, model.summaryStats.dollars) : "") +
-    "</table></section>"
+    (model.maps.length > 1 ? statsMapTotal(model.maps, model.summaryStats.dollars,
+      model.modes.length > 1 ? rowsOf(model.modes).replace(/<tr>/g, '<tr class="mode-row">') : "") : "") +
+    "</table>" +
+    "</section>"
   );
 }
 
@@ -773,7 +821,7 @@ function statsSessionsHtml(model) {
   const overall = model.extracted + model.died ? (100 * model.extracted) / (model.extracted + model.died) : null;
   const extSvg = extractTrendSvg(model.trend, model.extractWindow, overall);
   const trend =
-    (kdSvg ? trendBlock("K/D per night", "clips " + sinceText(model.coverage.clips_since) + ", last 14 nights", kdSvg) : "") +
+    (kdSvg ? trendBlock("K/D per night", "clips " + clipsSpan(model.coverage) + ", last 14 nights", kdSvg) : "") +
     (extSvg ? trendBlock("Extraction rate", "last " + model.extractWindow + " matches, Game.log " +
       sinceText(model.coverage.gamelog_since), extSvg,
       "Line: share extracted over the last " + model.extractWindow + " finished matches at the end of each night. " +
@@ -814,9 +862,165 @@ function statsSessionsHtml(model) {
   );
 }
 
+/* ---------- the wait: a 24-hour pocket watch ---------- */
+
+// 108 -> "1:48", the watch face; formatWait gives the long form for text.
+function clockWait(seconds) {
+  const s = Math.round(num(seconds));
+  return Math.floor(s / 60) + ":" + pad2(s % 60);
+}
+
+function formatWait(seconds) {
+  const s = Math.round(num(seconds));
+  const m = Math.floor(s / 60);
+  return (m ? m + " min" : "") + (m && s % 60 ? " " : "") + (s % 60 || !m ? (s % 60) + " s" : "");
+}
+
+// Point on the watch at `hour` (0 at the top, clockwise, 24 h a turn) and radius r.
+const WATCH = { x: 130, y: 158, inner: 51, outer: 89 };
+
+function watchPoint(hour, r) {
+  const a = (hour / 24) * 2 * Math.PI;
+  return (WATCH.x + r * Math.sin(a)).toFixed(2) + " " + (WATCH.y - r * Math.cos(a)).toFixed(2);
+}
+
+// One bar per hour, its length the usual wait at that hour (from zero, against the slowest hour).
+function watchSvg(waits) {
+  const hours = waits.by_hour;
+  const top = Math.max.apply(null, hours.map(function (h) { return num(h.median); }).concat([1]));
+  const slowest = waits.slowest ? waits.slowest.hour : -1;
+  const quickest = waits.quickest ? waits.quickest.hour : -1;
+  const bars = hours.map(function (h) {
+    const a = h.hour + 0.07, b = h.hour + 0.93;
+    const known = h.median !== null;
+    const r = WATCH.inner + (known ? ((WATCH.outer - WATCH.inner) * h.median) / top : 3);
+    const d = "M" + watchPoint(a, WATCH.inner) + " L" + watchPoint(a, r) +
+      " A" + r.toFixed(2) + " " + r.toFixed(2) + " 0 0 1 " + watchPoint(b, r) +
+      " L" + watchPoint(b, WATCH.inner) +
+      " A" + WATCH.inner + " " + WATCH.inner + " 0 0 0 " + watchPoint(a, WATCH.inner) + " Z";
+    const at = pad2(h.hour) + ":00";
+    const count = h.n + " " + plural(h.n, "match", "matches");
+    const cls = !known ? " unknown" : h.hour === slowest ? " slowest" : h.hour === quickest ? " quickest" : "";
+    return '<path class="watch-hour' + cls + '" d="' + d + '" data-read="' + (known ? clockWait(h.median) : "—") +
+      '" data-label="' + escapeHtml(at + ", " + (known || !h.n ? count : "only " + count)) + '"></path>';
+  }).join("");
+  const marks = hours.map(function (h) {
+    return h.hour % 6
+      ? '<circle class="watch-dot" cx="' + watchPoint(h.hour, 98).replace(" ", '" cy="') + '" r="0.9"></circle>'
+      : '<text class="watch-numeral" x="' + watchPoint(h.hour, 98).replace(" ", '" y="') + '" dy="4">' + h.hour + "</text>";
+  }).join("");
+  const now = new Date();
+  const time = now.getHours() + now.getMinutes() / 60;
+  const label = "Usual wait " + formatWait(waits.median) + (waits.quickest
+    ? "; quickest at " + waits.quickest.hour + ":00, slowest at " + waits.slowest.hour + ":00" : "");
+  return (
+    '<svg class="watch" viewBox="0 0 260 280" role="img" aria-label="' + escapeHtml(label) + '">' +
+    '<circle class="watch-bow" cx="130" cy="17" r="11"></circle>' +
+    '<rect class="watch-crown" x="121" y="27" width="18" height="12" rx="2"></rect>' +
+    '<circle class="watch-case" cx="130" cy="158" r="118"></circle>' +
+    '<circle class="watch-bezel" cx="130" cy="158" r="111"></circle>' +
+    marks +
+    bars +
+    '<path class="watch-hand" d="M' + watchPoint(time, WATCH.inner) + " L" + watchPoint(time, 106) + '"></path>' +
+    '<text class="watch-read" x="130" y="164" data-rest="' + clockWait(waits.median) + '">' + clockWait(waits.median) + "</text>" +
+    '<text class="watch-label" x="130" y="179" data-rest="usual wait">usual wait</text>' +
+    "</svg>"
+  );
+}
+
+// Pointing at an hour puts its wait in the middle of the watch; leaving puts the overall one back.
+function onWatchOver(event) {
+  const svg = event.target.closest ? event.target.closest(".watch") : null;
+  if (!svg) return;
+  const bar = event.type === "pointerover" ? event.target.closest(".watch-hour") : null;
+  const read = svg.querySelector(".watch-read");
+  const label = svg.querySelector(".watch-label");
+  read.textContent = bar ? bar.dataset.read : read.dataset.rest;
+  label.textContent = bar ? bar.dataset.label : label.dataset.rest;
+}
+
+function statsWaitHtml(model) {
+  const w = model.waits;
+  if (!w || !w.n || !Array.isArray(w.by_hour)) return "";
+  const fact = function (cls, name, value, note) {
+    return '<div class="wait-fact ' + cls + '"><dt>' + escapeHtml(name) + "</dt><dd>" + escapeHtml(value) +
+      (note ? '<span class="wait-note">' + escapeHtml(note) + "</span>" : "") + "</dd></div>";
+  };
+  const all = w.total + w.played;
+  const perHour = w.played ? Math.round(w.total / (w.played / 3600)) : 0;
+  return (
+    '<section class="panel wait-panel">' +
+    '<div class="panel-head"><h2>The wait</h2><span class="chip">' +
+    escapeHtml(formatInt(w.n) + " " + plural(w.n, "match", "matches") + ", Game.log " + sinceText(w.since)) +
+    "</span></div>" +
+    '<div class="wait-body">' + watchSvg(w) +
+    '<div class="wait-side"><dl class="wait-facts">' +
+    (w.quickest ? fact("quickest", "Quickest around " + pad2(w.quickest.hour) + ":00", formatWait(w.quickest.median)) +
+      fact("slowest", "Slowest around " + pad2(w.slowest.hour) + ":00", formatWait(w.slowest.median)) : "") +
+    fact("", "Last " + w.recent_n + " " + plural(w.recent_n, "match", "matches"), formatWait(w.recent)) +
+    fact("", "One in ten takes over", formatWait(w.p90)) +
+    "</dl>" +
+    '<div class="wait-split"><div class="wait-split-bar" aria-hidden="true"><span style="width:' +
+    ((100 * w.total) / all).toFixed(1) + '%"></span></div>' +
+    "<p>" + escapeHtml(formatStatsMinutes(Math.round(w.total / 3600) * 60) + " waiting, " +
+      formatStatsMinutes(Math.round(w.played / 3600) * 60) + " in matches: " +
+      formatWait(Math.round(perHour / 30) * 30) + " of waiting for every hour you play.") + "</p></div>" +
+    '<p class="wait-foot">From searching for a team or readying up to the loading screen.</p>' +
+    "</div></div></section>"
+  );
+}
+
+/* ---------- records ---------- */
+
+function statsRecordsHtml(model) {
+  const r = model.records || {};
+  const day = function (iso) {
+    const d = parseIso(iso);
+    return d ? formatDayLabel(d) : "";
+  };
+  const where = function (rec) {
+    const match = model.matches.find(function (m) { return m.id === rec.id; });
+    const fights = match && Array.isArray(match.groups) ? match.groups : [];
+    const text = (rec.map_name ? rec.map_name + ", " : "") + day(rec.start);
+    return fights.length
+      ? '<button type="button" class="record-link" data-action="open-group" data-group="' + escapeHtml(fights[0]) +
+        '" title="Open this match\'s first fight in Clips">' + escapeHtml(text) + "</button>"
+      : escapeHtml(text);
+  };
+  const length = function (minutes) {
+    return minutes < 10 ? num(minutes).toFixed(1) + " min" : formatStatsMinutes(minutes);
+  };
+  const row = function (label, value, note, cls, tip) {
+    return '<div class="record ' + (cls || "") + '"' + (tip ? ' title="' + escapeHtml(tip) + '"' : "") + "><dt>" +
+      escapeHtml(label) + "</dt><dd>" + value + '</dd><dd class="record-where">' + note + "</dd></div>";
+  };
+  const rows = [
+    r.kills && row("Most kills in a match",
+      '<span class="record-tally" aria-hidden="true">' + tallySvg(r.kills.value) + "</span>" + formatInt(r.kills.value),
+      where(r.kills), "kills"),
+    r.run && r.run.value > 1 && row("Longest run of extractions", formatInt(r.run.value) + " in a row",
+      escapeHtml(day(r.run.start) === day(r.run.end) ? day(r.run.start) : day(r.run.start) + " to " + day(r.run.end))),
+    r.quickest && row("Quickest way out with a bounty", escapeHtml(length(r.quickest.value)), where(r.quickest), "",
+      "Bounty Hunt matches whose summary screen was read"),
+    r.untouched && row("Extracted without going down", formatInt(r.untouched.value) + " times",
+      escapeHtml(formatRate(r.untouched.value, r.untouched.of - r.untouched.value) + " of your extractions"), "",
+      "Extractions with no death screen in Game.log, not even one you were revived from"),
+    r.longest && row("Longest match", escapeHtml(length(r.longest.value)), where(r.longest)),
+    r.night && row("Busiest night", formatInt(r.night.value) + " matches",
+      escapeHtml(formatStatsMinutes(r.night.minutes) + " in matches, " + day(r.night.night))),
+    r.wait && row("Longest wait", escapeHtml(formatWait(r.wait.value)), where(r.wait))
+  ].filter(Boolean).join("");
+  if (!rows) return "";
+  return (
+    '<section class="panel records-panel">' +
+    '<div class="panel-head"><h2>Records</h2><span class="chip">your best, and worst, so far</span></div>' +
+    '<dl class="records">' + rows + "</dl></section>"
+  );
+}
+
 function matchRowHtml(match, cutoff) {
   const start = parseIso(match.start);
-  const noClip = !!(cutoff && start && start.getTime() < cutoff.getTime());
+  const noClip = match.captured === false || !!(cutoff && start && start.getTime() < cutoff.getTime());
   const mapName = String(match.map_name || match.map || "Unknown");
   const mapSlug = String(match.map || "");
   const minutes = maybeNum(match.minutes);
@@ -847,22 +1051,30 @@ function matchRowHtml(match, cutoff) {
     })
     .join("");
 
-  const kind = match.kind === "aborted" || match.kind === "short" || match.kind === "open" ? match.kind : "";
+  const kind = match.kind === "aborted" || match.kind === "short" || match.kind === "open" ||
+    match.kind === "range" ? match.kind : "";
   const kindTag = kind
     ? '<span class="kind-tag ' + kind + '" title="' + escapeHtml(
         kind === "aborted"
           ? "Not counted: " + (match.end_desc || "the game left the match within a minute")
+          : kind === "range"
+          ? "Not counted: the shooting range isn't a match"
           : kind === "short"
             ? "Shorter than 3 minutes (usually an early death)"
             : "No match end in Game.log (game closed or crashed)"
-      ) + '">' + (kind === "aborted" ? "not counted" : kind === "short" ? "short" : "no end") + "</span>"
+      ) + '">' + (kind === "aborted" || kind === "range" ? "not counted" : kind === "short" ? "short" : "no end") + "</span>"
     : "";
+  const modeTag = match.mode && match.mode !== "hunt" && match.mode !== "range"
+    ? '<span class="kind-tag mode" title="' + escapeHtml(MODE_NAMES[match.mode] || match.mode) + '">' +
+      escapeHtml((MODE_NAMES[match.mode] || match.mode).replace("Bounty ", "")) + "</span>"
+    : "";
+  const wait = maybeNum(match.wait);
   return (
     '<div class="match-row' +
     (noClip ? " no-clip" : "") +
-    (kind === "aborted" ? " aborted" : "") +
+    (notPlayed(match) ? " aborted" : "") +
     '"' +
-    (noClip ? ' title="Recorded before clip capture began"' : "") +
+    (noClip ? ' title="No clips were saved that night, so its kills and deaths are unknown"' : "") +
     ">" +
     '<div class="match-when"><span class="match-date">' +
     escapeHtml(start ? formatDateShort(match.start) : "—") +
@@ -875,8 +1087,8 @@ function matchRowHtml(match, cutoff) {
         '" data-match="' + escapeHtml(match.id || "") + '" data-label="' + escapeHtml(start ? formatStamp(match.start) : "") +
         '" title="Open ' + escapeHtml(mapName) + ' in the Map tab">' + escapeHtml(mapName) + "</button>"
       : "<span>" + escapeHtml(mapName) + "</span>") +
-    kindTag + "</div>" +
-    '<div class="match-length">' +
+    modeTag + kindTag + "</div>" +
+    '<div class="match-length"' + (wait === null ? "" : ' title="' + escapeHtml("After a wait of " + formatWait(wait)) + '"') + ">" +
     escapeHtml(formatStatsMinutes(minutes)) +
     "</div>" +
     outcomeHtml(match) +
@@ -988,6 +1200,10 @@ function statsPageHtml(model) {
     statsMapHtml(model) +
     statsChartHtml(model) +
     "</div>" +
+    '<div class="stats-grid">' +
+    statsWaitHtml(model) +
+    statsRecordsHtml(model) +
+    "</div>" +
     statsLedgerHtml(model) +
     statsSessionsHtml(model) +
     statsMatchesHtml(model)
@@ -999,7 +1215,7 @@ function statsLoadingHtml() {
     '<div class="stats-state">' +
     '<div class="empty-spinner" aria-hidden="true"></div>' +
     "<h1>Stats</h1>" +
-    "<p>Reading the match ledger…</p>" +
+    "<p>Reading your match logs. The first time after an update this can take a minute.</p>" +
     "</div>"
   );
 }

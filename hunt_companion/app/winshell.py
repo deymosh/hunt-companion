@@ -1,4 +1,4 @@
-"""Windows shell helpers: processes, mutexes, Explorer reveal, Recycle Bin, window chrome, AUMID and the Startup shortcut."""
+"""Windows shell helpers: processes, mutexes, Explorer reveal, Recycle Bin, window chrome and AUMID."""
 from __future__ import annotations
 
 import ctypes
@@ -11,7 +11,7 @@ import threading
 from ctypes import wintypes as W
 from pathlib import Path
 
-from hunt_companion.paths import ICON, PYTHONW, ROOT
+from hunt_companion.paths import ROOT
 
 log = logging.getLogger("app")
 
@@ -19,11 +19,6 @@ log = logging.getLogger("app")
 AUMID = "HuntCompanion.App"  # taskbar grouping + toast identity
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
-
-def processes() -> set[str]:
-    r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
-    return {line.split('","')[0].strip('"').lower() for line in r.stdout.splitlines() if line}
 
 def mutex_exists(name: str) -> bool:
     h = ctypes.windll.kernel32.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
@@ -167,17 +162,3 @@ def register_aumid() -> None:
             winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(ROOT / "assets" / "icon.png"))
     except OSError:
         log.exception("AUMID registry")
-
-def startup_shortcut(enable: bool) -> None:
-    """Startup-folder shortcut that starts the app hidden in the tray at logon."""
-    lnk = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Hunt Companion.lnk"
-    if not enable:
-        lnk.unlink(missing_ok=True)
-        return
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:HC_LNK);"
-          "$s.TargetPath=$env:HC_EXE;$s.Arguments=$env:HC_ARGS;$s.WorkingDirectory=$env:HC_ROOT;"
-          "$s.IconLocation=$env:HC_ICON;$s.Description='Hunt Companion (tray)';$s.Save()")
-    env = dict(os.environ, HC_LNK=str(lnk), HC_EXE=str(PYTHONW),
-               HC_ARGS="-m hunt_companion app --tray", HC_ROOT=str(ROOT), HC_ICON=str(ICON))
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env, check=True,
-                   capture_output=True, creationflags=NO_WINDOW)

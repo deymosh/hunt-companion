@@ -354,3 +354,79 @@ def test_richer_prefers_the_parse_that_saw_the_end():
     assert gamelog._richer(done, snapshot)
     assert not gamelog._richer(snapshot, done)
     assert not gamelog._richer(done, done)  # a tie keeps the first parse (Game.log, then backups)
+
+
+# ---- the menu before a match: mode and wait -------------------------------------------------------
+NOON = b"Log Started at Wed Dec  9 12:59:00 2026 (UTC+1)\n"  # 11:59 UTC
+SEARCH = "[Online] CMatchMaking::Request response m_pendingRequest token = 1,2"
+CANCEL = "[Online] CMatchMaking::CancelRequest"
+FOUND = "[Online] CMatchMaking::OnResult err = 0 token = 1"
+READY = "CGameLobby::DoSetReadiness() pLobby=1 ready=1"
+UNREADY = "CGameLobby::DoSetReadiness() pLobby=1 ready=0"
+LOADING = "Starting UI state machine 'loading/StateMachine'"
+GAME = "entering state eLS_Game(7) from eLS_Loading(12)"
+LEAVE = "entering state eLS_Leaving(10) from eLS_Game(7)"
+
+
+def lobby(name: str) -> str:
+    return f"GotoDeepLinkingTarget(Lobby, {name})"
+
+
+def menu(*events: tuple[str, str]) -> list[gamelog.Match]:
+    return parse([line(stamp, text) for stamp, text in events], header=NOON)
+
+
+def test_wait_runs_from_the_search_to_the_loading_screen():
+    # a search that succeeds logs CancelRequest right before its result: it isn't a cancel
+    (m,) = menu(("12:00:00", lobby("BountyHuntLobby")), ("12:00:10", SEARCH), ("12:01:00", CANCEL),
+                ("12:01:00", FOUND), ("12:01:05", READY), ("12:02:10", LOADING), ("12:02:30", GAME))
+    assert m.wait == 120
+    assert m.mode == "hunt"
+
+
+def test_wait_starts_over_after_unreadying_or_a_cancelled_search():
+    (m,) = menu(("12:00:00", READY), ("12:05:00", UNREADY), ("12:06:00", READY), ("12:07:00", LOADING), ("12:07:20", GAME))
+    assert m.wait == 60
+    (m,) = menu(("12:00:00", SEARCH), ("12:03:00", CANCEL), ("12:10:00", READY), ("12:10:30", LOADING), ("12:10:50", GAME))
+    assert m.wait == 30
+
+
+def test_wait_keeps_the_first_ready_when_it_is_sent_twice():
+    (m,) = menu(("12:00:00", READY), ("12:00:01", READY + " - response StartSession"), ("12:00:40", READY),
+                ("12:01:00", LOADING), ("12:01:20", GAME))
+    assert m.wait == 60
+
+
+def test_reconnecting_to_a_match_has_no_wait_and_no_mode():
+    (m,) = menu(("12:00:00", LOADING), ("12:00:20", GAME))
+    assert m.wait is None
+    assert m.mode is None
+
+
+def test_mode_is_the_last_lobby_opened_and_menu_pages_do_not_change_it():
+    a, b = menu(("12:00:00", lobby("BountyHuntLobby")), ("12:00:05", lobby("BountyClashLobby")),
+                ("12:00:06", lobby("TeamDetails")), ("12:01:00", GAME), ("12:09:00", LEAVE),
+                ("12:09:30", lobby("PostMatchSummary")), ("12:09:40", lobby("BountyHuntLobby")), ("12:11:00", GAME))
+    assert (a.mode, b.mode) == ("clash", "hunt")
+
+
+def test_the_wait_of_one_match_does_not_leak_into_the_next():
+    a, b = menu(("12:00:00", READY), ("12:01:00", LOADING), ("12:01:20", GAME), ("12:09:00", LEAVE), ("12:20:00", GAME))
+    assert (a.wait, b.wait) == (60, None)
+
+
+def test_the_shooting_range_is_not_a_match_played():
+    (m,) = menu(("12:00:00", lobby("ShootingRangeLobby")), ("12:00:10", "PrepareLevel 'levels/shooting'"),
+                ("12:00:30", GAME), ("12:05:00", "Starting UI state machine 'death/StateMachine'"),
+                ("12:10:00", "Client_OnDisconnect(cause=1, desc='') : reasonType='UserRequested'"), ("12:10:00", LEAVE))
+    assert m.kind == "range"
+    assert m.outcome is None
+    assert m.mode == "range"
+
+
+def test_mode_and_wait_survive_the_json_round_trip():
+    (m,) = menu(("12:00:00", lobby("BountyClashLobby")), ("12:00:10", READY), ("12:01:10", LOADING), ("12:01:30", GAME))
+    again = gamelog.Match.from_json(m.to_json())
+    assert (again.mode, again.wait) == ("clash", 60)
+    old = {k: v for k, v in m.to_json().items() if k not in ("mode", "wait")}  # a record of an older parser
+    assert gamelog.Match.from_json(old).wait is None

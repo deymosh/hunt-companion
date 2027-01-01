@@ -202,8 +202,9 @@ async function requestJson(url, options) {
   const controller = new AbortController();
   const timeout = window.setTimeout(function () {
     controller.abort();
-  }, 10000);
+  }, (options && options.timeout) || 10000);
   const opts = Object.assign({ cache: "no-store" }, options || {}, { signal: controller.signal });
+  delete opts.timeout;
   try {
     const response = await fetch(url, opts);
     const text = await response.text();

@@ -21,15 +21,18 @@ from hunt_companion import __version__
 from hunt_companion import appdirs, config
 from hunt_companion import gamelog
 from hunt_companion import maps
+from hunt_companion import processes
 from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion import stats
+from hunt_companion import steam
 from hunt_companion import updates
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
-from hunt_companion.paths import PYTHONW, ROOT, SCRIPTS, command
-from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, processes, recycle, reveal, startup_shortcut
+from hunt_companion.paths import ROOT, SCRIPTS, command, program
+from hunt_companion.app import startup
+from hunt_companion.app.winshell import NO_WINDOW, dir_size, mutex_exists, recycle, reveal
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
 
 log = logging.getLogger("app")
@@ -68,7 +71,9 @@ class Cached:
                         self.busy = True
                         threading.Thread(target=self._refresh, daemon=True, name=self.name).start()
             else:
-                self._refresh()
+                with self.lock:  # requests that arrive during a slow refresh wait for it, not repeat it
+                    if time.time() - self.t >= self.ttl:
+                        self._refresh()
         return self.value
 
     def invalidate(self):
@@ -92,14 +97,15 @@ class App:
         self.raw, self.shorts, self.work, self.music = dirs.raw, dirs.shorts, dirs.work, dirs.music
         self.cache = dirs.app_cache
         self.cache.mkdir(parents=True, exist_ok=True)
-        self.procs = Cached(processes, 2.0, set(), name="tasklist")
+        self.procs = Cached(processes.names, 2.0, set(), name="processes")
         self.obs = Cached(self._obs_status, 3.0, {"connected": False, "replay_active": False, "profile": None},
                           background=True, name="obs status")
         self.nvidia = Cached(self._nvidia_status, 30.0, {"highlights_enabled": None}, background=True,
                              name="nvidia status")
-        self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json", dirs.data), 30.0, [], name="Game.log")
+        self.matches = Cached(lambda: gamelog.all_matches(dirs.log_cache, dirs.data), 30.0, [], name="Game.log")
         self.recordings = Cached(self._recordings, 10.0, [], name="recordings")
         self.window_type = Cached(gamelog.hunt_window_type, 5.0, None, name="game.cfg")
+        self.steam_minutes = Cached(steam.playtime_minutes, 300.0, None, name="steam playtime")
         self.disk = Cached(self._disk, 20.0, None, background=True, name="disk usage")
         self.favorites = JsonSet(self.cache / "favorites.json")
         self.deleted = JsonSet(self.cache / "deleted.json")  # NVIDIA names the watcher must not backfill
@@ -117,6 +123,7 @@ class App:
         self.video_probe: dict[tuple, bool] = {}  # OBS replay -> has a video stream
         self.obs_client = None
         self.window = None
+        self.opener = None  # opens the window the first time (--tray starts without one)
         self.hwnd = 0
         self.tray = None
         self.quitting = False
@@ -420,8 +427,8 @@ class App:
             gids = [g.name for g in groups if m.contains(g.clips[0].time) and any(c.kill for c in g.clips)]
             out.append({**m.to_json(), "minutes": round(mins, 1) if mins is not None else None, "kills": kills,
                         "deaths": deaths, "groups": gids, "has_clips": bool(mc), "summary": read or None})
-            if m.kind == "aborted":  # failed join / error: not a match you played
-                totals["aborted"] += 1
+            if m.kind in gamelog.NOT_PLAYED:  # a failed join or the shooting range: not a match you played
+                totals["aborted"] += m.kind == "aborted"
                 continue
             totals["short"] += m.kind == "short"
             totals["matches"] += 1
@@ -443,6 +450,7 @@ class App:
             mp["deaths"] += deaths
             mp["minutes"] = round(mp["minutes"] + (mins or 0), 1)
         totals["minutes"] = round(totals["minutes"], 1)
+        stats.mark_captured(out)
         sessions: dict[str, dict] = {}
         for m in stats.played(out):
             night = stats.night_of(datetime.fromisoformat(m["start"]))
@@ -476,8 +484,14 @@ class App:
                 "map_kd": stats.clip_window_kd(out, first_clip),
                 "extraction_trend": stats.extraction_trend(out),
                 "extract_window": stats.EXTRACT_WINDOW,
+                "waits": stats.wait_stats(out),
+                "modes": stats.mode_stats(out),
+                "mode_summary": stats.map_summary(stats.by_mode(out)),
+                "mode_kd": stats.clip_window_kd(stats.by_mode(out), first_clip),
+                "records": stats.records(out),
+                "steam_minutes": self.steam_minutes.get(),
                 "note": "Kills come from the summary screen when it was read, else from your NVIDIA clips; "
-                        "deaths come from the clips. Failed joins are listed but not counted."}
+                        "deaths come from the clips. Failed joins and the shooting range are listed but not counted."}
 
     # ---- generated media (cached) -------------------------------------------------------------
     def generate(self, out: Path, cmd: list[str]) -> Path | None:
@@ -885,12 +899,18 @@ class App:
         return {"tracks": out, "folder": str(self.music), "pack": getattr(self, "_pack", None)}
 
     # ---- settings -----------------------------------------------------------------------------
+    def settings(self) -> dict:
+        """The config for the Settings tab, with Windows' answer on whether we start at sign-in: the
+        player can switch that off in Windows, where config.json doesn't hear about it."""
+        cfg = self.cfg
+        cfg["app"]["start_at_logon"] = startup.enabled()
+        return cfg
+
     def save_config(self, body: dict) -> dict:
-        old = self.cfg
         cfg = config.save(body, self.base)
-        if cfg["app"]["start_at_logon"] != old["app"]["start_at_logon"]:
+        if cfg["app"]["start_at_logon"] != startup.enabled():
             try:
-                startup_shortcut(cfg["app"]["start_at_logon"])
+                startup.set_enabled(cfg["app"]["start_at_logon"])
             except Exception as e:
                 log.exception("startup shortcut")
                 return {"config": cfg, "warning": f"could not change the Startup shortcut: {e}"}
@@ -1009,7 +1029,7 @@ class App:
 
     def watcher(self, action: str) -> dict:
         if action == "start":
-            subprocess.Popen(command("watcher", *self.dirs.base_args(), python=PYTHONW),
+            subprocess.Popen(command("watcher", *self.dirs.base_args(), python=program()),
                              cwd=ROOT, creationflags=subprocess.DETACHED_PROCESS)
         elif action == "stop":
             subprocess.run(["cmd", "/c", str(SCRIPTS / "stop_watcher.bat")], capture_output=True, creationflags=NO_WINDOW)
@@ -1033,7 +1053,9 @@ class App:
     # ---- window / tray ------------------------------------------------------------------------
     def focus(self, group: str | None = None):
         w = self.window
-        if w:
+        if not w and self.opener:
+            self.opener(group)
+        elif w:
             try:
                 w.show()
                 w.restore()

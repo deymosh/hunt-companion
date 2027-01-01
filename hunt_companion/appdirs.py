@@ -76,6 +76,12 @@ class Dirs:
         return self.work / "_app"
 
     @property
+    def log_cache(self) -> Path:
+        """The parsed Game.logs (gamelog.all_matches): one file for the app and the watcher, so a new
+        parser version reads the old logs once, not once each."""
+        return self.app_cache / "matches.json"
+
+    @property
     def logs(self) -> Path:
         return self.app / "logs"
 

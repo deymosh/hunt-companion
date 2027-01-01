@@ -8,6 +8,32 @@ the release notes are the section below with the same version.
 
 ## [Unreleased]
 
+### Added
+
+- **Stats**: how long you wait for a match, per hour of the day on a pocket watch, and how much of
+  your evenings it takes. Worked out for every match in your logs, old ones included.
+- **Stats**: a wall of records (most kills, longest run of extractions, quickest way out with a
+  bounty, busiest night and more).
+- **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
+
+### Changed
+
+- Hunt Companion is its own program: Task Manager and Startup apps show its name and icon instead
+  of Python.
+- **Start with Windows** is one switch in Settings: a tray icon and the watcher, with no window (and
+  no browser engine in memory) until you open it. It replaces the watcher-only entry, which had
+  no icon. If you had switched that off in Windows, it stays off.
+- About 7 times less CPU while you play: no more `tasklist` every few seconds, a page that rests
+  while the app is hidden in the tray, and a watcher that gives way to the game.
+
+### Fixed
+
+- The shooting range no longer counts as a match, or as a death.
+- Nights when no clips were saved no longer count as 0 kills and 0 deaths, and Stats says when
+  clip capture stopped.
+- Stats and Clips no longer show an error while a new version reads your logs for the first time.
+- A browser or window closing mid-request no longer prints an error.
+
 ## [0.1.0] - 2026-12-14
 
 The first release.

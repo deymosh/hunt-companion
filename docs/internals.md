@@ -24,7 +24,7 @@ moved the files by hand; `docs/guide.md` lists what to move).
 
 ## What the game gives us
 
-Hunt has no API. Overwolf dropped Hunt in 2023, and `attributes.xml` lost its match stats
+Hunt has no public API. Overwolf dropped Hunt in 2023, and `attributes.xml` lost its match stats
 in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That leaves:
 
 - **NVIDIA Highlights clips**, the kill trigger. Hunt reports exactly two events to NVIDIA:
@@ -99,6 +99,28 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   coordinates or bosses; every `position = [x, y]` line (509) is a UI widget at `[0, 0]`, and
   words like "clue" or "boss" only appear in chat lines, which carry player names and are
   never read.
+- **Game mode** (`Match.mode`) is the last lobby opened in the menu before the match:
+  `GotoDeepLinkingTarget(Lobby, BountyHuntLobby)`, or `BountyClashLobby`, `QuickplayLobby`,
+  `TrainingLobby`, `ShootingRangeLobby`. The same line names menu pages (`PostMatchSummary`,
+  `TeamDetails`), which are skipped. On 975 matches: 946 Bounty Hunt, 23 Bounty Clash, 2 shooting
+  range, and 4 with no lobby line (a reconnect after restarting Hunt), whose mode is unknown.
+  The shooting range (level `shooting`) loads like a match and can even end as "died", so
+  `Match.kind` calls it `range` and nothing counts it.
+- **The wait before a match** (`gamelog.Wait`) runs from the first search for a team
+  (`CMatchMaking::Request response`) or ready-up (`CGameLobby::DoSetReadiness() ... ready=1`) to the
+  loading screen, and starts over after un-readying or a cancelled search. A `CancelRequest`
+  followed by `OnResult err = 0` is a search that succeeded. The search alone is no measure: only
+  357 of 975 matches had one, and after it you still ready up and wait for the match to load. 971 of 975
+  matches have a wait: median 108 s, one in ten over 226 s, longest 718 s. It includes the time
+  your teammates take to ready up, which the log doesn't separate.
+- The wait depends on the hour: a median of 84 s at 18:00 (58 matches) against 156 s at 04:00
+  (30), so the Stats tab draws it per hour. Hours with under 10 waits show no median.
+- **A carried bounty** (`stats.BOUNTY_CARRIED`, 300): on 142 Bounty Hunt summaries a death never showed
+  more than 275 (clues and cash), and extractions with a token started at 358. Without that limit the
+  quickest extraction on record was a 1.2 min walk to the exit for 20 XP.
+- **Steam's playtime** (`steam.py`) is read from `userdata\<account>\config\localconfig.vdf`, minutes
+  under app `594650`. It counts menus and every PC (479 h against 273 h in matches since 31 Oct), so it
+  stands next to the match hours, never in their place. Steam is never contacted.
 - Stats group matches by "night" (06:00 to 06:00), because calendar days split sessions.
 - **Stats sources start on different dates**, so every number names its source and start
   (`stats.coverage`). Measured on this archive: Game.log covers 542 played matches from 31 Oct;
@@ -106,6 +128,9 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   and a value read later (Judgment Marks, 9 matches) has its own count. Deaths exist only in
   clips, so K/D per map counts only matches since clip capture began (`stats.clip_window_kd`),
   and its tooltip gives that match count, not the map's matches since 31 Oct beside it.
+- **A night without a single clip is unknown, not zero** (`stats.mark_captured`): the watcher or NVIDIA
+  Highlights was off. Its matches show a dash for kills and deaths and stay out of K/D, and the clip
+  dates end ("8 Dec to 17 Dec") once the newest clip is over 3 days old.
 - **Rolling extraction rate over 30 finished matches** (`stats.EXTRACT_WINDOW`). On 33 nights a
   night held 4 to 32 finished matches (median 14). At the overall rate (36 %) the binomial
   standard error of one median night is +-13 points, more than the night-to-night change worth
@@ -152,6 +177,29 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 - Duplicate clips: with `watcher.remove_nvidia_original`, NVIDIA's file is deleted only once
   `raw\` holds a file of the same size (permanently: the clip itself stays in `raw\`). A clip
   deleted in the app has no copy in `raw\`, so its NVIDIA file is never touched.
+
+## Cost while you play (`processes.py`)
+
+The companion runs while Hunt does, so everything periodic is measured. CPU time over one minute on
+a 12-core desktop (i7-12700KF), nothing happening:
+
+| | CPU s per minute |
+|---|---|
+| Watcher (the process check every 5 s, folder scan and timers every 0.5 s) | 0.12 |
+| App hidden in the tray, WebView2 loaded | 0.56 |
+| Overlay with the counter on, redrawn once a second | 0.22 |
+
+- **Process checks** use a Toolhelp snapshot (5 ms). `tasklist` took 108 ms and two new processes each
+  time; with it the hidden app used 4.39 s per minute and the watcher 0.34.
+- **Priority.** The watcher runs below normal priority and in Windows' efficiency mode (EcoQoS).
+  Its children inherit the priority but not the efficiency mode (checked with
+  `GetProcessInformation`), so OBS is started at normal priority on purpose: below it, it would drop frames.
+- **Hidden page.** In the tray `document.hidden` is true and the page polls 20 times less often: one
+  status request in 60 s. Showing the window refreshes at once.
+- **Old logs** are read again only when `CACHE_VERSION` changes (30 to 40 s of CPU for 153 logs). The app and
+  the watcher share one cache (`Dirs.log_cache`), and the watcher fills it when it starts without
+  Hunt, so that read doesn't land in a match.
+- Not measured here: what OBS itself costs the GPU during a match.
 
 ## Post-match summary (`summary.py`, `capture/ocr.py`, `capture/hotkey.py`)
 
@@ -354,6 +402,23 @@ screen carries them), so the summary page is read from a screenshot.
 - `data\records.json` holds loadouts, the loadout per night and the weapon per fight.
   `data\items.json` comes from the wiki.gg API (CC BY-SA 4.0), and `price_changes` diffs
   each refresh against the previous file.
+
+## The program Windows sees (`launcher/`, `app/startup.py`)
+
+- **`venv\Scripts\Hunt Companion.exe`** is pythonw.exe with our name: it loads `python312.dll` (found
+  through `pyvenv.cfg`) and calls `Py_Main` with the arguments it got. Python runs inside it, so
+  `sys.executable` is this exe and every child process (watcher, overlay, renders) is listed as Hunt
+  Companion too. The venv's own pythonw.exe starts a second process; this one doesn't.
+  `scripts\build_launcher.ps1` compiles it with the C# compiler in the .NET Framework that ships with
+  Windows, so nothing is downloaded. Without it, `paths.program()` falls back to pythonw.exe.
+- Processes are still recognised by their command line (`-m hunt_companion watcher`), under either
+  exe name.
+- **Start with Windows** is one shortcut in the Startup folder that runs `app --tray`, which starts
+  the watcher. `--tray` opens no window, so WebView2 isn't loaded until the first time the app is
+  opened (55 MB for the app against 119 MB plus WebView2's own processes).
+- Windows keeps its own switch per entry (`StartupApproved\StartupFolder`, an odd first byte is off).
+  Setup never undoes it; turning the setting on in the app does. Setup also replaces the watcher-only
+  shortcut of 0.1.0, which showed no icon and was listed as Python.
 
 ## Versions and releases (`updates.py`, `scripts/update.ps1`)
 

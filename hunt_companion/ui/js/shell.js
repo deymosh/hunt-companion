@@ -3,6 +3,21 @@
 
 /* ---------- polling ---------- */
 
+// Hidden in the tray (usually while Hunt is played) the page refreshes HIDDEN_SLOWDOWN times less
+// often. Showing the window refreshes at once (onVisibility).
+const HIDDEN_SLOWDOWN = 20;
+
+function pollDelay(ms) {
+  return document.hidden ? ms * HIDDEN_SLOWDOWN : ms;
+}
+
+function onVisibility() {
+  if (document.hidden) return;
+  pollStatus();
+  pollGroups();
+  if (state.view === "stats") fetchMatches();
+}
+
 async function pollStatus() {
   if (polls.statusInFlight) {
     polls.statusAgain = true;
@@ -39,7 +54,7 @@ function scheduleStatusPoll(delay) {
   polls.statusTimer = window.setTimeout(function () {
     polls.statusTimer = null;
     pollStatus();
-  }, delay);
+  }, pollDelay(delay));
 }
 
 function requestStatusSoon(delay) {
@@ -53,7 +68,7 @@ async function pollGroups() {
   }
   polls.groupsInFlight = true;
   try {
-    const data = await requestJson("/api/groups");
+    const data = await requestJson("/api/groups", { timeout: 180000 });
     if (!data || !Array.isArray(data.groups)) throw new Error("Bad groups response");
     const layouts = Array.isArray(data.layouts)
       ? data.layouts.filter(function (layout) { return typeof layout === "string" && layout; })
@@ -119,7 +134,7 @@ function scheduleGroupsPoll(delay) {
   polls.groupsTimer = window.setTimeout(function () {
     polls.groupsTimer = null;
     pollGroups();
-  }, delay);
+  }, pollDelay(delay));
 }
 
 function refreshGroupsSoon(delay) {
