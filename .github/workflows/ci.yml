@@ -49,3 +49,29 @@ jobs:
             node --check $_.FullName
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
+
+  # What a release ships, installed, upgraded and removed on a clean machine
+  installer:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the installer and the portable zip
+        shell: powershell
+        run: .\installer\build.ps1
+
+      - name: Install, upgrade and remove it
+        shell: powershell
+        run: .\installer\smoke_test.ps1
+
+      - name: Keep both to try them
+        uses: actions/upload-artifact@v4
+        with:
+          name: hunt-companion
+          path: dist/HuntCompanion-*
+          retention-days: 7

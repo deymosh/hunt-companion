@@ -17,6 +17,8 @@ the release notes are the section below with the same version.
 - **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
 - **Copy clip**: one button (or Ctrl+C) puts a fight on the clipboard as a video under 10 MB, ready to
   paste in Discord, without voices when OBS recorded the fight.
+- **An installer and a portable zip**, next to running it from the source. The installer needs no admin rights,
+  gets ffmpeg and OBS for you, and updates from the app. The portable copy is a folder you unzip and run.
 - **Clips without NVIDIA Highlights**: with **Save clips with OBS** on (Settings > Capture), every death is
   saved by itself and F8 keeps the last 45 seconds for your kills. Off by default until what it costs in
   frames is measured.

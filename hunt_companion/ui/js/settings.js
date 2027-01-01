@@ -318,7 +318,9 @@ function updateHtml() {
   if (state.updateBusy) help = "Asking GitHub…";
   else if (!u) help = "Not checked yet.";
   else if (u.newer) {
-    help = "Hunt Companion " + u.latest + " is out. Update closes the app, installs the release and starts it again.";
+    help = "Hunt Companion " + u.latest + " is out. " + (u.kind === "portable"
+      ? "This is the portable copy: download the new zip and unzip it over this folder, with the app closed."
+      : "Update closes the app, installs the release and starts it again.");
     if (u.git) help += " A git checkout moves to the release tag, unless it is on a branch or has changes.";
   } else if (u.error && !u.checked) help = "GitHub didn't answer (" + u.error + ").";
   else if (u.disabled) help = "Update checks are off. Check now still asks once.";
@@ -328,22 +330,30 @@ function updateHtml() {
   const buttons =
     (u && u.newer && u.url ? '<button type="button" class="btn btn-ghost btn-sm" data-action="update-notes">What\'s new</button>' : "") +
     '<button type="button" class="btn btn-ghost btn-sm" data-action="update-check"' + (state.updateBusy ? " disabled" : "") + ">Check now</button>" +
-    (u && u.newer ? '<button type="button" class="btn btn-primary btn-sm" data-action="update-install">Update to ' + escapeHtml(u.latest) + "</button>" : "");
+    (u && u.newer && u.kind === "portable"
+      ? '<button type="button" class="btn btn-primary btn-sm" data-action="update-notes">Download ' + escapeHtml(u.latest) + "</button>"
+      : u && u.newer
+        ? '<button type="button" class="btn btn-primary btn-sm" data-action="update-install"' + (state.updateBusy ? " disabled" : "") + ">Update to " + escapeHtml(u.latest) + "</button>"
+        : "");
   return settingRow("Version " + escapeHtml(current), escapeHtml(help), buttons, true);
 }
 
 function confirmUpdate() {
   const u = state.update;
   if (!u || !u.newer) return;
-  askConfirm("Update to " + u.latest + "?", "Hunt Companion and the watcher close, a PowerShell window installs " + u.latest +
-    " and runs setup, then the app starts again. Your clips and settings stay where they are.", "Update", installUpdate);
+  askConfirm("Update to " + u.latest + "?", (u.kind === "installed"
+    ? "Hunt Companion downloads " + u.latest + ", closes with the watcher, installs it and starts again."
+    : "Hunt Companion and the watcher close, a PowerShell window installs " + u.latest + " and runs setup, then the app starts again.") +
+    " Your clips and settings stay where they are.", "Update", installUpdate);
 }
 
 async function installUpdate() {
+  const installed = state.update && state.update.kind === "installed";
+  if (installed) toast("Downloading the update…");
   try {
-    const res = await requestJson("/api/update/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const res = await requestJson("/api/update/install", { timeout: 600000, method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (res && res.error) throw new Error(res.error);
-    toast("Updating to " + res.tag + ". Follow the PowerShell window; the app closes in a moment.");
+    toast("Updating to " + res.tag + (installed ? ". The app closes in a moment." : ". Follow the PowerShell window; the app closes in a moment."));
   } catch (e) {
     toast("Could not start the update: " + (e && e.message ? e.message : "no answer"));
   }

@@ -7,22 +7,26 @@ records every match you play, keeps your kills, deaths and maps long after the
 game deletes its logs, tracks what your loadouts cost, and keeps each fight with
 the game, Discord and your mic on separate tracks.
 
-Download the source zip of the [latest release](https://github.com/deymosh/hunt-companion/releases/latest),
-extract it where it can stay (for example `C:\Users\you\HuntCompanion`), and run setup in
-PowerShell from that folder:
+## Get it
 
-```powershell
-.\scripts\setup.ps1
-```
+Three ways, all the same app. Your clips, settings and match history are shared between them, so you can
+switch. Releases after 0.1.0 have the first two, on the
+[latest release](https://github.com/deymosh/hunt-companion/releases/latest) page.
 
-Then open **Hunt Companion** from the desktop or press **Ctrl+Alt+H**. Setup
-installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run again.
-When a new release is out, the app shows it in the top bar, and **Settings > App >
-Update** installs it. [CHANGELOG.md](CHANGELOG.md) lists what each release changed.
+- **Installer**, `HuntCompanion-Setup.exe`: installs for your user without admin rights, gets ffmpeg, and OBS
+  Studio if you leave it ticked (Windows asks before that one). When a new release is out the app shows it in
+  the top bar, and **Settings > App > Update** installs it.
+- **Portable**, `HuntCompanion-Portable.zip`: unzip it where it can stay and run `Hunt Companion.exe`. Run
+  `Set up ffmpeg and OBS.bat` once for those two. To update, close the app and unzip the new one over it.
+- **From the source**: extract the source zip where it can stay and run `.\scripts\setup.ps1` in PowerShell from
+  that folder. It installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run again.
 
-It runs straight from its source, and that stays supported: `Hunt Companion.exe` is built on your PC
-by setup and only gives the program its own name in Windows. Without it, or if you'd rather not
-use it, `.\venv\Scripts\python.exe -m hunt_companion app` opens the same app.
+Open **Hunt Companion** from the Start menu or the desktop, or press **Ctrl+Alt+H**.
+[CHANGELOG.md](CHANGELOG.md) lists what each release changed.
+
+**Windows may warn about an unknown publisher**, because the files aren't signed. To check that yours is the one
+GitHub built, run `Get-FileHash .\HuntCompanion-Setup.exe` in PowerShell and compare it with the SHA-256 in the
+release notes. Then **More info > Run anyway** opens it.
 
 ## What it answers
 
@@ -35,7 +39,7 @@ use it, `.\venv\Scripts\python.exe -m hunt_companion app` opens the same app.
 | **Loadouts** | What did that night cost? Loadouts as requisition slips with prices from the wiki, which one you took each night, and what changed price in the last patch. |
 | **Settings** | Capture, recordings, the overlay and storage, with the disk space each folder uses. |
 
-Coming next: shared map marks and an installer ([roadmap](docs/roadmap.md)).
+Coming next: shared map marks ([roadmap](docs/roadmap.md)).
 
 ## How it works
 
@@ -79,7 +83,7 @@ archive. The app shows it all and lives in the tray.
 | GPU | NVIDIA with Highlights on for automatic clips. Without them, whole matches are recorded and you mark the fights, or **Save clips with OBS** in Settings makes the clips (off until its cost in frames is measured). The AMD and Intel encoders are untested on real hardware. |
 | Disk | About 2 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
 
-Setup options: `-NoObs` (NVIDIA clips only, with voices), `-NoStartup` (don't touch the start with Windows), `-NoItems`, `-NoMaps`.
+`setup.ps1` options: `-NoObs` (NVIDIA clips only, with voices), `-NoStartup` (don't touch the start with Windows), `-NoItems`, `-NoMaps`.
 
 ## Documentation
 

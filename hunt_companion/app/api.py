@@ -30,7 +30,7 @@ from hunt_companion import updates
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
 
-from hunt_companion.paths import ROOT, SCRIPTS, command, program
+from hunt_companion.paths import ROOT, SCRIPTS, command, kind, program
 from hunt_companion.app import startup
 from hunt_companion.app.winshell import NO_WINDOW, copy_files, dir_size, mutex_exists, recycle, reveal
 from hunt_companion.app.records import JsonSet, LOADOUT_SLOTS, Records
@@ -817,7 +817,7 @@ class App:
         for 24 h). An answer is served from the cache immediately; when that is stale the network
         check starts in a background thread, so opening the app never waits on GitHub. force waits
         for a fresh answer. check_updates off means no request at all (force still checks)."""
-        info = {"current": __version__}
+        info = {"current": __version__, "kind": kind()}
         if not force and not self.cfg["app"]["check_updates"]:
             return {**info, "disabled": True, "git": (ROOT / ".git").exists()}
         cache = self.data_dir / "update.json"
@@ -827,7 +827,7 @@ class App:
             if not updates.is_fresh(cache):
                 self._refresh_updates(cache)
             res = updates.cached_info(cache, __version__)
-        return {**res, "git": (ROOT / ".git").exists()}
+        return {**res, "kind": info["kind"], "git": (ROOT / ".git").exists()}
 
     def _refresh_updates(self, cache: Path) -> None:
         """Refresh the cache off the request thread; a check already running is left alone. A failed
@@ -851,22 +851,46 @@ class App:
         threading.Thread(target=run, daemon=True, name="update check").start()
 
     def update_install(self) -> dict:
-        """Run scripts\\update.ps1 for the newest cached release in a console of its own: it stops
-        the app and the watcher, updates the checkout and starts them again, so it must outlive us
-        (CREATE_NEW_CONSOLE keeps the progress visible and the process independent of the app)."""
+        """Install the newest cached release. An installed copy runs the release's installer. A checkout runs
+        scripts\\update.ps1 in a console of its own (CREATE_NEW_CONSOLE keeps the progress visible). Both stop
+        the app and the watcher and start them again, so they must outlive us. A portable copy has nothing
+        to run: the player unzips the new one."""
         if self.making and self.making["state"] == "running":
             return {"error": "wait until the clip is copied"}
-        latest = updates.cached_info(self.data_dir / "update.json", __version__).get("latest")
+        info = updates.cached_info(self.data_dir / "update.json", __version__)
+        latest = info.get("latest")
         if not latest or not updates.is_newer(latest, __version__):
             return {"error": "no newer release to install"}
         if not re.fullmatch(r"v\d+\.\d+\.\d+", str(latest)):
             return {"error": f"unexpected release tag {latest}"}
+        if kind() == "portable":
+            return {"error": "a portable copy is updated by unzipping the new release over it"}
+        if kind() == "installed":
+            return self._run_installer(info.get("installer"), str(latest))
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(SCRIPTS / "update.ps1"), "-Tag", str(latest)],
                          cwd=ROOT,
                          creationflags=subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP)
         log.info("update: started scripts\\update.ps1 for %s", latest)
         return {"ok": True, "tag": latest}
+
+    def _run_installer(self, asset: dict | None, tag: str) -> dict:
+        if not asset:
+            return {"error": "this release has no installer; open What's new to download it"}
+        if not self._update_lock.acquire(blocking=False):
+            return {"error": "already checking or downloading"}
+        try:
+            exe = updates.download_installer(asset, self.work / "_update")
+        except Exception as e:
+            log.warning("update: %s", e)
+            return {"error": str(e) or type(e).__name__}
+        finally:
+            self._update_lock.release()
+        # /SILENT shows its progress and asks nothing; /TOOLS and /OPEN are ours (installer/HuntCompanion.iss)
+        subprocess.Popen([str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TOOLS=0", "/OPEN=1"],
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        log.info("update: started the installer of %s", tag)
+        return {"ok": True, "tag": tag}
 
     # ---- actions ------------------------------------------------------------------------------
     def copy_clip(self, gid: str) -> dict:

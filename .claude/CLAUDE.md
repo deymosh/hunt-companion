@@ -37,7 +37,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   (screenshots), `make_icon.py`.
 - `scripts/`: `setup.ps1` (installs everything, creates the shortcuts), `update.ps1` (installs a
   release: refuses a git checkout on a branch or with changes), `start_watcher.bat`,
-  `stop_watcher.bat`. `tests/`: pytest, pure logic only. CI: `.github/workflows/ci.yml`.
+  `stop_watcher.bat`, `stop_app.ps1` (used by the installer). `installer/`: `build.ps1` (the portable zip and the
+  Inno Setup installer, from one staged folder in `dist/`), `smoke_test.ps1` (CI only). `tests/`: pytest, pure logic only. CI: `.github/workflows/ci.yml`.
 - User data never lives in the repo. `appdirs.py` resolves two roots, and no other file builds
   them: media `Videos\Hunt Clips` (`raw`, `obs_buffer`; Videos from the
   known folder) and app `%LOCALAPPDATA%\HuntCompanion` (`config.json`, `data`, `work`, `logs`).
@@ -53,6 +54,8 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   A second instance with the same `--base` only focuses the running one (mutex); test
   instances use `--base` on a temp folder and their own `--port`.
 - Small clip of a fight: `venv\Scripts\python.exe -m hunt_companion clip --group ID --out FILE.mp4`.
+- Package: `.\installer\build.ps1` (`-StageOnly` needs no Inno Setup). Running from the source, the installer and the
+  portable zip are all supported; `paths.kind()` says which one this is.
 - Child processes run `python -m hunt_companion ...` with `cwd` = the checkout (`paths.ROOT`).
   The watcher is found by its command line (`-m hunt_companion watcher`) and by its mutex.
 - After changing Python code, restart the watcher (`scripts\stop_watcher.bat`, then

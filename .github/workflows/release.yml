@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: windows-latest
+    runs-on: windows-2025  # has Inno Setup
     steps:
       - uses: actions/checkout@v4
 
@@ -51,8 +51,28 @@ jobs:
               f.write(notes)
           EOF
 
+      - name: Build the installer and the portable zip
+        shell: powershell
+        run: .\installer\build.ps1
+
+      - name: Install, upgrade and remove it
+        shell: powershell
+        run: .\installer\smoke_test.ps1
+
+      - name: Add the downloads and their checksums to the release notes
+        shell: bash
+        run: |
+          {
+            printf '\n### Downloads\n\n'
+            printf '%s\n' '- **HuntCompanion-Setup.exe** installs it for your user and updates from the app.'
+            printf '%s\n\n' '- **HuntCompanion-Portable.zip** is the same app in a folder: unzip it and run Hunt Companion.exe.'
+            printf '%s\n\n```\n' 'They are not signed, so Windows may warn about an unknown publisher. SHA-256:'
+            (cd dist && sha256sum HuntCompanion-Setup.exe HuntCompanion-Portable.zip)
+            printf '```\n'
+          } >> notes.md
+
       - name: Create the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "Hunt Companion $GITHUB_REF_NAME" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" --title "Hunt Companion $GITHUB_REF_NAME" --notes-file notes.md dist/HuntCompanion-Setup.exe dist/HuntCompanion-Portable.zip

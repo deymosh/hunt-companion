@@ -1,5 +1,6 @@
 // "Hunt Companion.exe": Python inside a program of our own, so Task Manager, Startup apps and the
-// taskbar show Hunt Companion and its icon instead of "Python". It does what pythonw.exe does (load
+// taskbar show Hunt Companion and its icon instead of "Python". It runs from two places: the packaged app
+// (<root>\this.exe, with its own Python in <root>\python) and a checkout (<root>\venv\Scripts). It does what pythonw.exe does (load
 // python3XX.dll, call Py_Main with the same arguments), in this process: no python.exe is started.
 // With no arguments it opens the app. Built by scripts\build_launcher.ps1 with the C# compiler that
 // ships with Windows, so the code stays within C# 5.
@@ -32,31 +33,38 @@ static class Launcher
         try
         {
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-            string venv = Path.GetDirectoryName(Path.GetDirectoryName(exe));  // <root>\venv\Scripts\this.exe
+            string here = Path.GetDirectoryName(exe);
+            bool packaged = Directory.Exists(Path.Combine(here, "python"));
+            string venv = Path.GetDirectoryName(here);  // in a checkout: <root>\venv
             if (args.Length == 0)
             {
                 args = new[] { "-m", "hunt_companion", "app" };
-                Directory.SetCurrentDirectory(Path.GetDirectoryName(venv));  // -m looks in the working folder
+                Directory.SetCurrentDirectory(packaged ? here : Path.GetDirectoryName(venv));  // -m looks in the working folder
             }
-            return Run(PythonDll(venv), new[] { exe }.Concat(args).ToArray());
+            return Run(PythonDll(packaged ? Path.Combine(here, "python") : VenvHome(venv)), new[] { exe }.Concat(args).ToArray());
         }
         catch (Exception e)
         {
-            MessageBox(IntPtr.Zero, e.Message + "\n\nRun scripts\\setup.ps1 to repair the installation.",
+            MessageBox(IntPtr.Zero, e.Message + "\n\nInstall Hunt Companion again, or run scripts\\setup.ps1 in a checkout.",
                        "Hunt Companion", 0x10);
             return 1;
         }
     }
 
-    static string PythonDll(string venv)
+    static string VenvHome(string venv)
     {
         // pyvenv.cfg names the Python the environment was made from: "home = C:\...\Python312"
         string cfg = File.ReadAllText(Path.Combine(venv, "pyvenv.cfg"));
         Match home = Regex.Match(cfg, @"^home\s*=\s*(.+?)\s*$", RegexOptions.Multiline);
         if (!home.Success) throw new InvalidOperationException("The Python environment has no home folder.");
-        string dll = Directory.GetFiles(home.Groups[1].Value, "python3*.dll")
+        return home.Groups[1].Value;
+    }
+
+    static string PythonDll(string home)
+    {
+        string dll = Directory.GetFiles(home, "python3*.dll")
             .FirstOrDefault(f => Regex.IsMatch(Path.GetFileName(f), @"^python3\d+\.dll$", RegexOptions.IgnoreCase));
-        if (dll == null) throw new FileNotFoundException("Python was not found in " + home.Groups[1].Value + ".");
+        if (dll == null) throw new FileNotFoundException("Python was not found in " + home + ".");
         return dll;
     }
 

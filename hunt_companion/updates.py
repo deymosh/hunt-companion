@@ -7,10 +7,14 @@ to the cached answer. Nothing about the player is sent (a generic User-Agent, no
 `changelog_section` reads a version's section out of CHANGELOG.md; the release workflow uses it as
 the release notes.
 
+An installed copy updates itself with the release's installer: `download_installer` fetches it and checks it
+against the SHA-256 GitHub publishes for the file, so a broken or swapped download is never run.
+
 Stdlib only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -23,6 +27,7 @@ REPO = "deymosh/hunt-companion"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 CACHE_SECONDS = 24 * 3600.0
 TIMEOUT = 10.0
+INSTALLER = "HuntCompanion-Setup.exe"  # the asset installer/build.ps1 makes
 
 _VERSION_RE = re.compile(r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 _HEADING_RE = re.compile(r"^##\s+\[([^\]]+)\]")
@@ -105,10 +110,40 @@ def _fetch_latest() -> dict:
 def _result(data: dict, current: str, error: str | None = None) -> dict:
     latest = data.get("latest")
     out = {"current": current, "latest": latest, "newer": bool(latest and is_newer(latest, current)),
-           "url": data.get("url"), "notes": data.get("notes"), "checked": data.get("checked")}
+           "url": data.get("url"), "notes": data.get("notes"), "checked": data.get("checked"),
+           "installer": data.get("installer")}
     if error:
         out["error"] = error
     return out
+
+
+def installer_asset(rel: dict) -> dict | None:
+    """The installer of a GitHub release: {"url", "sha256"}, or None when it has none we can verify."""
+    for a in rel.get("assets") or []:
+        url, digest = str(a.get("browser_download_url") or ""), str(a.get("digest") or "")
+        if (a.get("name") == INSTALLER and url.startswith(f"https://github.com/{REPO}/releases/download/")
+                and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+            return {"url": url, "sha256": digest.removeprefix("sha256:")}
+    return None
+
+
+def download_installer(asset: dict, folder: Path, opener=urllib.request.urlopen) -> Path:
+    """Download the installer into `folder`. Raises when it isn't the file GitHub describes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp, dst = folder / (INSTALLER + ".tmp"), folder / INSTALLER
+    seen = hashlib.sha256()
+    try:
+        req = urllib.request.Request(asset["url"], headers={"User-Agent": "hunt-companion"})
+        with opener(req, timeout=30) as r, open(tmp, "wb") as f:
+            while chunk := r.read(1 << 20):
+                seen.update(chunk)
+                f.write(chunk)
+        if seen.hexdigest() != asset["sha256"]:
+            raise RuntimeError("the download doesn't match the release's checksum")
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return dst
 
 
 def check(cache: Path, current: str, force: bool = False, now: float | None = None, fetch=None) -> dict:
@@ -126,7 +161,7 @@ def check(cache: Path, current: str, force: bool = False, now: float | None = No
             rel = (fetch or _fetch_latest)()
         except urllib.error.HTTPError as e:
             if e.code == 404:  # no release published yet: remember that, don't ask every start
-                data = {"checked": now, "latest": None, "url": None, "notes": None, "zip": None}
+                data = {"checked": now, "latest": None, "url": None, "notes": None, "installer": None}
                 try:
                     _write(cache, data)
                 except OSError as we:
@@ -137,7 +172,7 @@ def check(cache: Path, current: str, force: bool = False, now: float | None = No
             error = str(e) or type(e).__name__
         else:
             data = {"checked": now, "latest": rel.get("tag_name"), "url": rel.get("html_url"),
-                    "notes": rel.get("body"), "zip": rel.get("zipball_url")}
+                    "notes": rel.get("body"), "installer": installer_asset(rel)}
             try:
                 _write(cache, data)
             except OSError as e:
