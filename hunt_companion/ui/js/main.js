@@ -41,6 +41,8 @@ function init() {
   document.addEventListener("pointermove", onStripMove);
   document.addEventListener("pointerup", onStripUp);
   document.addEventListener("pointercancel", onStripUp);
+  els.statsView.addEventListener("pointerover", onWatchOver);
+  els.statsView.addEventListener("pointerout", onWatchOver);
 
   window.addEventListener("beforeunload", function (e) {
     if (configUnsaved()) e.preventDefault();

@@ -122,7 +122,7 @@ function sessionHeadHtml(group, count) {
       ? DAYS_SHORT[start.getDay()] + " " + start.getDate() + " " + MONTHS_SHORT[start.getMonth()] + ", " + formatTime(m.start)
       : "";
     return (
-      '<div class="session-head' + (m.kind === "aborted" ? " aborted" : "") + '">' +
+      '<div class="session-head' + (notPlayed(m) ? " aborted" : "") + '">' +
       '<span class="session-map">' + escapeHtml(m.map_name || "Unknown map") + "</span>" +
       '<span class="session-when">' + escapeHtml(when) + "</span>" +
       '<span class="session-rule"></span><span class="session-count">' + count + " " + plural(count, "fight") + "</span></div>"

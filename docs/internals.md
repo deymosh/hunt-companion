@@ -24,7 +24,7 @@ moved the files by hand; `docs/guide.md` lists what to move).
 
 ## What the game gives us
 
-Hunt has no API. Overwolf dropped Hunt in 2023, and `attributes.xml` lost its match stats
+Hunt has no public API. Overwolf dropped Hunt in 2023, and `attributes.xml` lost its match stats
 in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That leaves:
 
 - **NVIDIA Highlights clips**, the kill trigger. Hunt reports exactly two events to NVIDIA:
@@ -99,6 +99,28 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   coordinates or bosses; every `position = [x, y]` line (509) is a UI widget at `[0, 0]`, and
   words like "clue" or "boss" only appear in chat lines, which carry player names and are
   never read.
+- **Game mode** (`Match.mode`) is the last lobby opened in the menu before the match:
+  `GotoDeepLinkingTarget(Lobby, BountyHuntLobby)`, or `BountyClashLobby`, `QuickplayLobby`,
+  `TrainingLobby`, `ShootingRangeLobby`. The same line names menu pages (`PostMatchSummary`,
+  `TeamDetails`), which are skipped. On 975 matches: 946 Bounty Hunt, 23 Bounty Clash, 2 shooting
+  range, and 4 with no lobby line (a reconnect after restarting Hunt), whose mode is unknown.
+  The shooting range (level `shooting`) loads like a match and can even end as "died", so
+  `Match.kind` calls it `range` and nothing counts it.
+- **The wait before a match** (`gamelog.Wait`) runs from the first search for a team
+  (`CMatchMaking::Request response`) or ready-up (`CGameLobby::DoSetReadiness() ... ready=1`) to the
+  loading screen, and starts over after un-readying or a cancelled search. A `CancelRequest`
+  followed by `OnResult err = 0` is a search that succeeded. The search alone is no measure: only
+  357 of 975 matches had one, and after it you still ready up and wait for the match to load. 971 of 975
+  matches have a wait: median 108 s, one in ten over 226 s, longest 718 s. It includes the time
+  your teammates take to ready up, which the log doesn't separate.
+- The wait depends on the hour: a median of 84 s at 18:00 (58 matches) against 156 s at 04:00
+  (30), so the Stats tab draws it per hour. Hours with under 10 waits show no median.
+- **A carried bounty** (`stats.BOUNTY_CARRIED`, 300): on 142 Bounty Hunt summaries a death never showed
+  more than 275 (clues and cash), and extractions with a token started at 358. Without that limit the
+  quickest extraction on record was a 1.2 min walk to the exit for 20 XP.
+- **Steam's playtime** (`steam.py`) is read from `userdata\<account>\config\localconfig.vdf`, minutes
+  under app `594650`. It counts menus and every PC (479 h against 273 h in matches since 31 Oct), so it
+  stands next to the match hours, never in their place. Steam is never contacted.
 - Stats group matches by "night" (06:00 to 06:00), because calendar days split sessions.
 - **Stats sources start on different dates**, so every number names its source and start
   (`stats.coverage`). Measured on this archive: Game.log covers 542 played matches from 31 Oct;

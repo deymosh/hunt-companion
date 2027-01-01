@@ -37,12 +37,13 @@ def test_night_of_splits_at_six(hour, minute, night):
 
 
 # ---- played -------------------------------------------------------------------------------------
-def test_played_drops_only_aborted():
+def test_played_drops_failed_joins_and_the_range():
     matches = [
         m("2026-12-10T20:00:00", kind="normal"),
         m("2026-12-10T21:00:00", kind="short"),
         m("2026-12-10T22:00:00", kind="open"),
         m("2026-12-10T23:00:00", kind="aborted"),
+        m("2026-12-10T23:30:00", kind="range"),
     ]
     assert [x["kind"] for x in stats.played(matches)] == ["normal", "short", "open"]
 
@@ -306,3 +307,68 @@ def test_coverage_without_matches():
         "summary_since": None,
         "summary_matches": 0,
     }
+
+
+# ---- waits, modes and records --------------------------------------------------------------------
+def waits_at(hour: int, *seconds: int) -> list[dict]:
+    return [m(f"2026-12-10T{hour:02}:{i:02}:00", wait=w) for i, w in enumerate(seconds)]
+
+
+def test_wait_stats_medians_per_hour():
+    got = stats.wait_stats([*waits_at(18, *[80] * 10), *waits_at(22, *[120] * 9, 700), *waits_at(23, 5, 5)])
+    assert got["n"] == 22
+    assert got["by_hour"][18] == {"hour": 18, "n": 10, "median": 80}
+    assert got["by_hour"][22]["median"] == 120  # one 700 s wait doesn't move it
+    assert got["by_hour"][23] == {"hour": 23, "n": 2, "median": None}  # too few to say
+    assert got["quickest"]["hour"] == 18
+    assert got["slowest"]["hour"] == 22
+    assert got["total"] == 800 + 1780 + 10
+    assert got["played"] == 22 * 600
+
+
+def test_wait_stats_skip_unknown_waits_and_matches_not_played():
+    got = stats.wait_stats([m("2026-12-10T20:00:00"), m("2026-12-10T21:00:00", wait=60),
+                            m("2026-12-10T22:00:00", wait=999, kind="range")])
+    assert (got["n"], got["median"]) == (1, 60)
+
+
+def test_wait_stats_without_waits():
+    got = stats.wait_stats([m("2026-12-10T20:00:00")])
+    assert got["n"] == 0
+    assert got["median"] is got["p90"] is got["recent"] is got["quickest"] is None
+
+
+def test_mode_stats():
+    got = stats.mode_stats([m("2026-12-10T20:00:00", mode="hunt", minutes=20.0),
+                            m("2026-12-10T21:00:00", mode="clash", minutes=6.0, outcome="died"),
+                            m("2026-12-10T22:00:00", mode="clash", minutes=8.0, outcome=None),
+                            m("2026-12-10T23:00:00", mode=None)])
+    assert got == {"hunt": {"matches": 1, "minutes": 20.0, "extracted": 1, "died": 0},
+                   "clash": {"matches": 2, "minutes": 14.0, "extracted": 0, "died": 1}}
+
+
+def test_by_mode_counts_kd_per_mode():
+    got = stats.clip_window_kd(stats.by_mode([m("2026-12-10T20:00:00", mode="clash", kills=3, deaths=1),
+                                              m("2026-12-10T21:00:00", mode=None, kills=9)]), "2026-12-10T00:00:00")
+    assert got["maps"] == {"clash": {"matches": 1, "kills": 3, "deaths": 1}}
+
+
+def test_records():
+    got = stats.records([
+        m("2026-12-10T20:00:00", mode="hunt", minutes=12.0, kills=2, death_screens=["x"], wait=90, summary={"bounty": 420}),
+        m("2026-12-10T21:00:00", mode="hunt", minutes=9.0, kills=5, death_screens=[], summary={"bounty": 50}),
+        m("2026-12-10T22:00:00", mode="hunt", minutes=3.5, kills=5, outcome="died", death_screens=["x"], summary={"bounty": 275}),
+        m("2026-12-11T20:00:00", mode="clash", minutes=5.0, death_screens=[], wait=200, summary={"bounty": 400}),
+        m("2026-12-11T21:00:00", mode="range", kind="range", minutes=90.0, kills=40, outcome=None),
+    ])
+    assert (got["kills"]["value"], got["kills"]["start"]) == (5, "2026-12-10T21:00:00")  # the first to reach 5
+    assert got["quickest"]["value"] == 12.0  # 9 min carried no bounty, 5 min was a Clash
+    assert got["longest"]["value"] == 12.0
+    assert got["wait"]["value"] == 200
+    assert got["run"] == {"value": 2, "start": "2026-12-10T20:00:00", "end": "2026-12-10T21:00:00"}
+    assert got["untouched"] == {"value": 2, "of": 3}
+    assert got["night"] == {"night": "2026-12-10", "value": 3, "minutes": 24.5}
+
+
+def test_records_of_nothing():
+    assert set(stats.records([]).values()) == {None}

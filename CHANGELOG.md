@@ -8,6 +8,20 @@ the release notes are the section below with the same version.
 
 ## [Unreleased]
 
+### Added
+
+- **Stats**: how long you wait for a match, per hour of the day on a pocket watch, and how much of
+  your evenings it takes. Worked out for every match in your logs, old ones included.
+- **Stats**: a wall of records (most kills, longest run of extractions, quickest way out with a
+  bounty, busiest night and more).
+- **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
+
+### Fixed
+
+- The shooting range no longer counts as a match, or as a death.
+- Stats and Clips no longer show an error while a new version reads your logs for the first time.
+- A browser or window closing mid-request no longer prints an error.
+
 ## [0.1.0] - 2026-12-14
 
 The first release.

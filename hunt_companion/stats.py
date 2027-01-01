@@ -7,6 +7,9 @@ Pure functions over plain dicts (the JSON form of a match plus `minutes`, `kills
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from statistics import median
+
+from hunt_companion.gamelog import NOT_PLAYED
 
 NIGHT_START_H = 6  # a "night" runs 06:00 to 06:00, so a session past midnight stays one session
 # Finished matches in the rolling extraction rate. Measured on 33 nights (542 matches): a night
@@ -17,6 +20,12 @@ EXTRACT_WINDOW = 30
 # (xp_total, else the bloodline row alone, see summary_value).
 SUMMARY_KEYS = ("dollars", "xp", "bounty", "monsters", "blood_bonds", "judgment_marks", "battle_pass")
 OUTCOMES = ("extracted", "died")
+# Waits an hour of the day needs before its median is shown: on 971 waits the 04:00 hour (30 of them)
+# is steady, while the hours with 1 to 4 waits are one odd night each.
+WAIT_MIN_N = 10
+# Bounty on the summary screen that means you carried a token out. On 142 Bounty Hunt summaries a death
+# never showed more than 275 (clues and cash), and extractions with a token started at 358.
+BOUNTY_CARRIED = 300
 
 
 def night_of(start: datetime) -> str:
@@ -24,8 +33,8 @@ def night_of(start: datetime) -> str:
 
 
 def played(matches: list[dict]) -> list[dict]:
-    """Matches you played: failed joins (kind "aborted") are listed in the app but never counted."""
-    return [m for m in matches if m.get("kind") != "aborted"]
+    """Matches you played: failed joins and the shooting range are listed in the app, never counted."""
+    return [m for m in matches if m.get("kind") not in NOT_PLAYED]
 
 
 def summary_value(read: dict | None, key: str) -> int | None:
@@ -143,6 +152,103 @@ def extraction_trend(matches: list[dict], window: int = EXTRACT_WINDOW) -> list[
     for night in nights.values():
         night["rate"] = round(100 * night["extracted"] / night["n"], 1)
     return sorted(nights.values(), key=lambda n: n["night"])
+
+
+def wait_stats(matches: list[dict]) -> dict:
+    """The wait before a match (gamelog.Wait), in seconds: the median, the slowest tenth, the median
+    of the last EXTRACT_WINDOW matches, the time it took in all against the match time of the same
+    matches, and the median per local hour. Medians, because one long wait (12 min, measured) would
+    move a mean. An hour with fewer than WAIT_MIN_N waits keeps its count but gets no median."""
+    got = sorted((m for m in played(matches) if m.get("wait") is not None), key=lambda m: m["start"])
+    hours: list[list[int]] = [[] for _ in range(24)]
+    for m in got:
+        hours[datetime.fromisoformat(m["start"]).hour].append(m["wait"])
+    by_hour = [{"hour": h, "n": len(w), "median": round(median(w)) if len(w) >= WAIT_MIN_N else None}
+               for h, w in enumerate(hours)]
+    known = [h for h in by_hour if h["median"] is not None]
+    waits = sorted(m["wait"] for m in got)
+    return {
+        "n": len(got),
+        "since": got[0]["start"] if got else None,
+        "median": round(median(waits)) if waits else None,
+        "p90": waits[int(0.9 * (len(waits) - 1))] if waits else None,
+        "recent": round(median(m["wait"] for m in got[-EXTRACT_WINDOW:])) if got else None,
+        "recent_n": min(len(got), EXTRACT_WINDOW),
+        "total": sum(waits),
+        "played": round(60 * sum(m.get("minutes") or 0 for m in got)),
+        "by_hour": by_hour,
+        "quickest": min(known, key=lambda h: h["median"]) if len(known) > 1 else None,
+        "slowest": max(known, key=lambda h: h["median"]) if len(known) > 1 else None,
+    }
+
+
+def by_mode(matches: list[dict]) -> list[dict]:
+    """The matches with a known mode, named after it instead of their map: what map_summary and
+    clip_window_kd count per map, they count per mode on this list."""
+    return [{**m, "map_name": m["mode"]} for m in matches if m.get("mode")]
+
+
+def mode_stats(matches: list[dict]) -> dict:
+    """{mode: {matches, minutes (in all), extracted, died}} for the modes in gamelog.MODES. Matches
+    with no known mode stay out."""
+    out: dict[str, dict] = {}
+    for m in played(matches):
+        if not m.get("mode"):
+            continue
+        e = out.setdefault(m["mode"], {"matches": 0, "minutes": 0.0, "extracted": 0, "died": 0})
+        e["matches"] += 1
+        e["minutes"] = round(e["minutes"] + (m.get("minutes") or 0), 1)
+        if m.get("outcome") in OUTCOMES:
+            e[m["outcome"]] += 1
+    return out
+
+
+def records(matches: list[dict]) -> dict:
+    """Your best (and worst) so far. A record held by one match is {"value", "id", "start",
+    "map_name"}; on a tie the first match to set it keeps it. None = nothing to show yet.
+      kills      most hunters killed in a match
+      quickest   fewest minutes to an extraction that carried a bounty (BOUNTY_CARRIED, so only
+                 matches whose summary was read), Bounty Hunt only: a Clash is always short
+      longest    most minutes in a match
+      wait       longest wait for a match, in seconds
+      run        most extractions in a row, over matches with a known result
+      untouched  extractions without a single death screen, of all extractions
+      night      most matches in one night, with its minutes"""
+    p = sorted(played(matches), key=lambda m: m["start"])
+
+    def best(pool: list[dict], key: str, low: bool = False) -> dict | None:
+        pool = [m for m in pool if m.get(key)]
+        if not pool:
+            return None
+        top = min(pool, key=lambda m: m[key]) if low else max(pool, key=lambda m: m[key])
+        return {"value": top[key], "id": top.get("id"), "start": top["start"], "map_name": top.get("map_name")}
+
+    run: list[dict] = []
+    top_run: list[dict] = []
+    for m in p:
+        if m.get("outcome") not in OUTCOMES:
+            continue
+        run = [*run, m] if m["outcome"] == "extracted" else []
+        if len(run) > len(top_run):
+            top_run = run
+    out = [m for m in p if m.get("outcome") == "extracted"]
+    nights: dict[str, dict] = {}
+    for m in p:
+        key = night_of(datetime.fromisoformat(m["start"]))
+        n = nights.setdefault(key, {"night": key, "value": 0, "minutes": 0.0})
+        n["value"] += 1
+        n["minutes"] += m.get("minutes") or 0
+    night = max(nights.values(), key=lambda n: n["value"]) if nights else None
+    return {
+        "kills": best(p, "kills"),
+        "quickest": best([m for m in out if m.get("mode") == "hunt"
+                          and (summary_value(m.get("summary"), "bounty") or 0) >= BOUNTY_CARRIED], "minutes", low=True),
+        "longest": best(p, "minutes"),
+        "wait": best(p, "wait"),
+        "run": {"value": len(top_run), "start": top_run[0]["start"], "end": top_run[-1]["start"]} if top_run else None,
+        "untouched": {"value": sum(not m.get("death_screens") for m in out), "of": len(out)} if out else None,
+        "night": {**night, "minutes": round(night["minutes"], 1)} if night else None,
+    }
 
 
 def coverage(matches: list[dict], clips_since: str | None) -> dict:

@@ -24,6 +24,7 @@ from hunt_companion import maps
 from hunt_companion import summary
 from hunt_companion import shorts as hs
 from hunt_companion import stats
+from hunt_companion import steam
 from hunt_companion import updates
 from hunt_companion.capture import obs as oc
 from hunt_companion.capture.watcher import nvidia_status
@@ -68,7 +69,9 @@ class Cached:
                         self.busy = True
                         threading.Thread(target=self._refresh, daemon=True, name=self.name).start()
             else:
-                self._refresh()
+                with self.lock:  # requests that arrive during a slow refresh wait for it, not repeat it
+                    if time.time() - self.t >= self.ttl:
+                        self._refresh()
         return self.value
 
     def invalidate(self):
@@ -100,6 +103,7 @@ class App:
         self.matches = Cached(lambda: gamelog.all_matches(self.cache / "matches.json", dirs.data), 30.0, [], name="Game.log")
         self.recordings = Cached(self._recordings, 10.0, [], name="recordings")
         self.window_type = Cached(gamelog.hunt_window_type, 5.0, None, name="game.cfg")
+        self.steam_minutes = Cached(steam.playtime_minutes, 300.0, None, name="steam playtime")
         self.disk = Cached(self._disk, 20.0, None, background=True, name="disk usage")
         self.favorites = JsonSet(self.cache / "favorites.json")
         self.deleted = JsonSet(self.cache / "deleted.json")  # NVIDIA names the watcher must not backfill
@@ -420,8 +424,8 @@ class App:
             gids = [g.name for g in groups if m.contains(g.clips[0].time) and any(c.kill for c in g.clips)]
             out.append({**m.to_json(), "minutes": round(mins, 1) if mins is not None else None, "kills": kills,
                         "deaths": deaths, "groups": gids, "has_clips": bool(mc), "summary": read or None})
-            if m.kind == "aborted":  # failed join / error: not a match you played
-                totals["aborted"] += 1
+            if m.kind in gamelog.NOT_PLAYED:  # a failed join or the shooting range: not a match you played
+                totals["aborted"] += m.kind == "aborted"
                 continue
             totals["short"] += m.kind == "short"
             totals["matches"] += 1
@@ -476,8 +480,14 @@ class App:
                 "map_kd": stats.clip_window_kd(out, first_clip),
                 "extraction_trend": stats.extraction_trend(out),
                 "extract_window": stats.EXTRACT_WINDOW,
+                "waits": stats.wait_stats(out),
+                "modes": stats.mode_stats(out),
+                "mode_summary": stats.map_summary(stats.by_mode(out)),
+                "mode_kd": stats.clip_window_kd(stats.by_mode(out), first_clip),
+                "records": stats.records(out),
+                "steam_minutes": self.steam_minutes.get(),
                 "note": "Kills come from the summary screen when it was read, else from your NVIDIA clips; "
-                        "deaths come from the clips. Failed joins are listed but not counted."}
+                        "deaths come from the clips. Failed joins and the shooting range are listed but not counted."}
 
     # ---- generated media (cached) -------------------------------------------------------------
     def generate(self, out: Path, cmd: list[str]) -> Path | None:

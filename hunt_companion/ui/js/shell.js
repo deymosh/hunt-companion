@@ -53,7 +53,7 @@ async function pollGroups() {
   }
   polls.groupsInFlight = true;
   try {
-    const data = await requestJson("/api/groups");
+    const data = await requestJson("/api/groups", { timeout: 180000 });
     if (!data || !Array.isArray(data.groups)) throw new Error("Bad groups response");
     const layouts = Array.isArray(data.layouts)
       ? data.layouts.filter(function (layout) { return typeof layout === "string" && layout; })
