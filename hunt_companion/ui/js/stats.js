@@ -390,7 +390,7 @@ function statTile(label, value, sub, className) {
   );
 }
 
-// "since 8 Dec" from an ISO time, "" when the source has no data yet.
+// "since 1 Mar" from an ISO time, "" when the source has no data yet.
 function sinceText(iso) {
   const d = parseIso(iso);
   return d ? "since " + formatDayLabel(d) : "";
@@ -421,7 +421,7 @@ function statsTilesHtml(model) {
   );
 }
 
-// "since 8 Dec", or "8 Dec to 17 Dec" when the newest clip is more than CLIPS_STALE_DAYS old: capture
+// "since 1 Mar", or "1 Mar to 9 Mar" when the newest clip is more than CLIPS_STALE_DAYS old: capture
 // stopped (watcher or Highlights off) and the numbers no longer move.
 const CLIPS_STALE_DAYS = 3;
 

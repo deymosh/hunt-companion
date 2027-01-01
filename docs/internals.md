@@ -17,8 +17,8 @@ Two roots, resolved in one place (`appdirs.resolve`) by the app, the watcher and
 `--base DIR` makes one flat root holding both parts, for test instances. A process started
 with it passes it on (`Dirs.base_args`) to every process it starts;
 without it, every process resolves the same two defaults, so the app and the watcher always
-agree. There is no automatic move from the older single-folder layout (one user had it, and
-moved the files by hand; `docs/guide.md` lists what to move).
+agree. Files from the older single-folder layout are moved by hand, because an
+automatic move could overwrite newer ones; `docs/guide.md` lists what to move.
 
 ## What the game gives us
 
@@ -92,16 +92,16 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   in the menu at match start, which is the party (1 = solo). `lobby` is the highest count
   during the match. Only build 58+ logs have these lines.
 - **The map is all Game.log says about place.** On 106 logs (Game.log, LogBackups and the
-  archive) the only level ids were `cemetery` (348 loads), `civilwar` (270), `colorado` (225),
-  `creek` (224) and `shooting` (the shooting range, 2). There are no compound names,
+  archive) the only level ids were `cemetery`, `civilwar`, `colorado`, `creek` and
+  `shooting` (the shooting range). There are no compound names,
   coordinates or bosses; every `position = [x, y]` line (509) is a UI widget at `[0, 0]`, and
   words like "clue" or "boss" only appear in chat lines, which carry player names and are
   never read.
 - **Game mode** (`Match.mode`) is the last lobby opened in the menu before the match:
   `GotoDeepLinkingTarget(Lobby, BountyHuntLobby)`, or `BountyClashLobby`, `QuickplayLobby`,
   `TrainingLobby`, `ShootingRangeLobby`. The same line names menu pages (`PostMatchSummary`,
-  `TeamDetails`), which are skipped. On 975 matches: 946 Bounty Hunt, 23 Bounty Clash, 2 shooting
-  range, and 4 with no lobby line (a reconnect after restarting Hunt), whose mode is unknown.
+  `TeamDetails`), which are skipped. 971 of 975 matches have one; a
+  reconnect after restarting Hunt opens no lobby first, so its mode is unknown.
   The shooting range (level `shooting`) loads like a match and can even end as "died", so
   `Match.kind` calls it `range` and nothing counts it.
 - **The wait before a match** (`gamelog.Wait`) runs from the first search for a team
@@ -109,34 +109,31 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   loading screen, and starts over after un-readying or a cancelled search. A `CancelRequest`
   followed by `OnResult err = 0` is a search that succeeded. The search alone is no measure: only
   357 of 975 matches had one, and after it you still ready up and wait for the match to load. 971 of 975
-  matches have a wait: median 108 s, one in ten over 226 s, longest 718 s. It includes the time
-  your teammates take to ready up, which the log doesn't separate.
-- The wait depends on the hour: a median of 84 s at 18:00 (58 matches) against 156 s at 04:00
-  (30), so the Stats tab draws it per hour. Hours with under 10 waits show no median.
+  matches have a wait. It includes the time teammates take to ready up, which the log doesn't separate.
+- The wait depends on the hour (the slowest hour's median was almost twice the quickest's), so the
+  Stats tab draws it per hour. It uses medians, because one very long wait would move a mean, and an
+  hour with under 10 waits shows none.
 - **A carried bounty** (`stats.BOUNTY_CARRIED`, 300): on 142 Bounty Hunt summaries a death never showed
-  more than 275 (clues and cash), and extractions with a token started at 358. Without that limit the
-  quickest extraction on record was a 1.2 min walk to the exit for 20 XP.
+  more than 275 (clues and cash), and extractions with a token started at 358. Without that limit,
+  walking straight to the exit with nothing would hold the quickest-extraction record.
 - **Steam's playtime** (`steam.py`) is read from `userdata\<account>\config\localconfig.vdf`, minutes
-  under app `594650`. It counts menus and every PC (479 h against 273 h in matches since 31 Oct), so it
-  stands next to the match hours, never in their place. Steam is never contacted.
+  under app `594650`. It counts menus, every PC and the time before the archive
+  began, so it stands next to the match hours, never in their place. Steam is never contacted.
 - Stats group matches by "night" (06:00 to 06:00), because calendar days split sessions.
 - **Stats sources start on different dates**, so every number names its source and start
-  (`stats.coverage`). Measured on this archive: Game.log covers 542 played matches from 31 Oct;
-  NVIDIA clips (kills and deaths) 84 matches from 8 Dec; summary screens 34 matches from 11 Dec,
-  and a value read later (Judgment Marks, 9 matches) has its own count. Deaths exist only in
-  clips, so K/D per map counts only matches since clip capture began (`stats.clip_window_kd`),
-  and its tooltip gives that match count, not the map's matches since 31 Oct beside it.
+  (`stats.coverage`): Game.log reaches back as far as Hunt's own logs, NVIDIA clips to the first
+  capture, and summary screens to the first one read. Deaths exist only in clips, so K/D per map counts only matches since clip capture began (`stats.clip_window_kd`),
+  and its tooltip gives that match count, not the map's total beside it.
 - **A night without a single clip is unknown, not zero** (`stats.mark_captured`): the watcher or NVIDIA
   Highlights was off. Its matches show a dash for kills and deaths and stay out of K/D, and the clip
-  dates end ("8 Dec to 17 Dec") once the newest clip is over 3 days old.
-- **Rolling extraction rate over 30 finished matches** (`stats.EXTRACT_WINDOW`). On 33 nights a
-  night held 4 to 32 finished matches (median 14). At the overall rate (36 %) the binomial
-  standard error of one median night is +-13 points, more than the night-to-night change worth
-  seeing; 30 matches (about two nights) brings it to +-9. Each night's own rate is still drawn,
+  dates end ("1 Mar to 9 Mar") once the newest clip is over 3 days old.
+- **Rolling extraction rate over 30 finished matches** (`stats.EXTRACT_WINDOW`). One night
+  holds too few matches to read a rate from: with 14 matches at a 36 % rate, the binomial standard
+  error is +-13 points, more than the night-to-night change worth seeing. 30 matches bring it to +-9. Each night's own rate is still drawn,
   faintly, next to the rolling line.
-- Not charted, for lack of data on that archive: squad size (81 trio, 2 solo, no duo), lobby
-  size (11 or 12 in 79 of 83 matches), net dollars after loadout cost (no loadouts recorded),
-  fight positions (no fight marks) and region (all EU).
+- Not charted: squad size, lobby size and region (they rarely vary within one archive, so there is
+  nothing to compare), net dollars after loadout cost (needs a loadout on most nights) and fight
+  positions (needs marked fights).
 - Hunt rotates its logs and an uninstall deletes them, so `archive_logs` keeps a gzip copy
   of every finished log in `data\logs`, and `data\matches.json` keeps every match ever
   seen. A parse updates matches but never removes one.
@@ -174,7 +171,7 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 ## Cost while you play (`processes.py`)
 
 The companion runs while Hunt does, so everything periodic is measured. CPU time over one minute on
-a 12-core desktop (i7-12700KF), nothing happening:
+a 12-core desktop CPU, nothing happening:
 
 | | CPU s per minute |
 |---|---|
@@ -412,8 +409,8 @@ screen carries them), so the summary page is read from a screenshot.
   section per release, and a test fails when the current version has none.
 - Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: the tests, a check that the
   tag matches `__version__`, then `gh release create` with that changelog section as notes.
-  Versions stay 0.x until install and update are smooth, and each release needs the
-  owner's go-ahead.
+  Versions stay 0.x until install and update are smooth. Nothing tags a
+  release automatically, so one goes out only when its changelog is ready.
 - The update check reads `releases/latest` from the GitHub API without a token (60 requests
   an hour per IP; the app makes one a day) and caches it in `data\update.json`. A 404 means
   no release yet. Network errors keep the cached answer, and the app tries again after an

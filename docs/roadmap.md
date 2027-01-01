@@ -8,9 +8,12 @@ The work, in order. Each item names what it needs and the rule it must keep.
    kill with a "keep the last 45 s" key, both from OBS's replay buffer. Measure what OBS costs in a
    real match first: nothing may cost the player frames.
 2. **The installer.** Inno Setup, per user, no admin rights, around `Hunt Companion.exe` with an
-   embedded Python, built by the release workflow. Updates then run the new installer silently. Apply
-   for free open-source code signing (SignPath) so Windows doesn't warn about an unknown
-   publisher, and publish to winget. Try the in-app update from v0.1.0 first.
+   embedded Python, built by the release workflow. Updates then run the new installer silently. Try
+   the in-app update from v0.1.0 first. Running from the source stays the other supported way:
+   the installer never becomes the only one. An unsigned installer makes Windows
+   warn about an unknown publisher, so the README explains that warning and how to check the download's
+   hash. SignPath Foundation signs open-source projects for free, and winget would make installing one
+   command: look at what each requires.
 3. **Exact MMR with nothing to open.** Ask the author of bayouledger.com for a small lookup by Steam
    ID, for players who opt in on both sides. Off by default and credited. Reading the stars from
    the Team Details screen is the fallback: it needs the player to open that screen, and it shows
@@ -38,9 +41,8 @@ Every screen reader has to work on an English client first and a Spanish one too
 ## Later
 
 - Summary on more screens: ultrawide, 16:10, 720p and an English client, and the shape reader
-  on a native 900p or 720p screen. The app is built for 1080p and a Spanish client; this waits
-  until someone provides samples or the screen changes. Blood Bonds read right on the first
-  summary that had them.
+  on a native 900p or 720p screen. The layout is measured on 1920x1080 screenshots of a Spanish
+  client, and each of the others needs samples of its own.
 - Test the AMD and Intel encoder paths on real hardware.
 
 ## Decided against

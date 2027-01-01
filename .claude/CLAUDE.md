@@ -67,6 +67,9 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - Comments and docs state current behaviour and the reason for it. No "used to", "now",
   "the fix" or session dates; history lives in git. Thresholds cite the measurement
   behind them (see `docs/internals.md`).
+- Docs say what, how and why in terms of the product. Never who decided it, what the maintainer or a
+  player prefers, or whose PC it was: give the technical reason. Measurements keep the sample size
+  and the result, without play times, hours of the day, region, squad habits, dates or hardware models.
 - Every child process of the watcher gets `CREATE_NO_WINDOW` (`hs.NOWIN`). The watcher
   runs without a console, and each console child would flash a window.
 - Settings go through `config` (DEFAULTS, validation, atomic save). CLI flags win over
@@ -105,7 +108,7 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 - **Browser and media tests are muted:** headless Edge/Chromium always gets
   `--mute-audio --autoplay-policy=user-gesture-required`. Never generate test tones on
   the speakers. Kill stray headless Edge processes afterwards.
-- **Leave the user's own OBS profiles alone** (e.g. "Sin Título"). Setup only writes
+- **Leave the player's own OBS profiles alone.** Setup only writes
   the HuntCompanion profile and scene collection. OBS stays force-closed only when no
   output is active.
 - **Setup is automatic:** missing software and config are installed and configured by
@@ -119,7 +122,6 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
   source and licence. Fan-site data without a licence (e.g. huntshowdownravenhq.com map
   positions) is linked to, never scraped, unless the owner agrees. Judge a download by
   its content, not its HTTP status: some dead endpoints answer with an HTML 404 page.
-- Uploading to YouTube needs the user's explicit approval first (not built).
 
 ## Pitfalls
 
@@ -144,14 +146,13 @@ One package, `hunt_companion/`, run from the checkout with `python -m hunt_compa
 
 - **Branch + PR, never direct commits to `master`.** Branch `<type>/<short-kebab-slug>`
   (Conventional Commits types), one branch per request, then `gh pr create` with a real
-  summary. Leave the PR for the user to merge.
+  summary. Merging is a separate, explicit step.
 - Conventional Commits with a scope when useful (`feat(stats):`, `fix(ui):`, `docs:`).
   One logical change per commit; stage specific files. A multi-part request is done one
   task at a time: implement, verify, commit, then the next.
 - **No push, PR, tag or other remote operation without an explicit go-ahead.**
 - A release: bump `__version__`, move `CHANGELOG.md`'s Unreleased items under `## [X.Y.Z] - date`,
-  merge, then push the `vX.Y.Z` tag; `.github/workflows/release.yml` publishes it. Every tag
-  needs the user's explicit yes. User-facing changes add a line under Unreleased.
+  merge, then push the `vX.Y.Z` tag; `.github/workflows/release.yml` publishes it. User-facing changes add a line under Unreleased.
 - Every agent commit ends with one `Co-Authored-By:` trailer per model that wrote part of
   the change, whatever the tool or provider. Name the model, never just the tool ("Claude
   Code"). Add an email only when the vendor documents one for this purpose

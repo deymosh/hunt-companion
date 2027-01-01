@@ -20,6 +20,10 @@ installs what's missing (Python, ffmpeg, OBS) with winget and is safe to run aga
 When a new release is out, the app shows it in the top bar, and **Settings > App >
 Update** installs it. [CHANGELOG.md](CHANGELOG.md) lists what each release changed.
 
+It runs straight from its source, and that stays supported: `Hunt Companion.exe` is built on your PC
+by setup and only gives the program its own name in Windows. Without it, or if you'd rather not
+use it, `.\venv\Scripts\python.exe -m hunt_companion app` opens the same app.
+
 ## What it answers
 
 | Tab | What it answers |
