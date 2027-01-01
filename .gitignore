@@ -32,3 +32,6 @@ records.json
 items.json
 training/
 work/
+
+# What installer/build.ps1 makes
+dist/

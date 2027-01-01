@@ -427,12 +427,36 @@ screen carries them), so the summary page is read from a screenshot.
   Setup never undoes it; turning the setting on in the app does. Setup also replaces the watcher-only
   shortcut of 0.1.0, which showed no icon and was listed as Python.
 
+## The installer and the portable zip (`installer/`)
+
+- **One folder, packed twice.** `build.ps1` stages `dist\Hunt Companion` (110 MB): the app, its tools and a
+  Python of its own in `python\`. The zip is that folder, and Inno Setup wraps the same one.
+- **The Python inside** is a copy of a full 3.12 without its tests and editor. The embeddable package from
+  python.org has no Tk, which the status overlay draws with. `python312._pth` makes it ignore `PYTHONPATH`, the
+  registry and the working folder, so another Python on the PC can't change what the app imports
+  (checked with a `json.py` planted in `PYTHONPATH`).
+- **Not a single .exe.** Those unpack themselves to a temporary folder on every start.
+- **`Hunt Companion.exe`** is the same launcher as in a checkout. It uses `python\` beside it when there is one.
+- `paths.kind()` tells the copies apart, because each updates its own way: `source` has no packaged exe,
+  `installed` has the uninstaller beside it, `portable` has not.
+- **Per user**, in `%LOCALAPPDATA%\Programs`, so nothing asks for admin rights but winget installing OBS. The
+  folder can't be changed: an upgrade empties `hunt_companion\` and `python\` in it, to drop files the new
+  version doesn't have.
+- ffmpeg and OBS aren't bundled. `scripts\setup.ps1`, the script a checkout uses, gets them with winget and skips
+  what the package already has. Its output goes to `logs\setup.log`.
+- **An update** runs the installer with `/TOOLS=0 /OPEN=1`: nothing is set up again, and the app and a watcher that
+  was running start afterwards. `updates.download_installer` only accepts this repository's asset and compares its
+  SHA-256 with the digest GitHub publishes, so a broken download is never run.
+- `smoke_test.ps1` runs on a clean machine for every pull request and before every release: install, open, upgrade
+  with the app and the watcher running, uninstall, and the portable copy.
+
 ## Versions and releases (`updates.py`, `scripts/update.ps1`)
 
 - `hunt_companion.__version__` is the version. `CHANGELOG.md` holds one `## [X.Y.Z]`
   section per release, and a test fails when the current version has none.
 - Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: the tests, a check that the
-  tag matches `__version__`, then `gh release create` with that changelog section as notes.
+  tag matches `__version__`, the installer and the portable zip built and tried, then
+  `gh release create` with both files, that changelog section and their SHA-256 as notes.
   Versions stay 0.x until install and update are smooth. Nothing tags a
   release automatically, so one goes out only when its changelog is ready.
 - The update check reads `releases/latest` from the GitHub API without a token (60 requests

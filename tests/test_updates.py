@@ -1,4 +1,6 @@
 """Version parsing, the 24 h update cache and the CHANGELOG section used as release notes."""
+import hashlib
+import io
 import json
 import urllib.error
 from pathlib import Path
@@ -10,13 +12,15 @@ from hunt_companion import config, updates
 
 def release(tag="v0.2.0"):
     return {"tag_name": tag, "html_url": "https://example.test/releases/0.2.0",
-            "body": "What changed", "zipball_url": "https://example.test/zip"}
+            "body": "What changed", "assets": [{"name": "Other.zip"}, {
+                "name": updates.INSTALLER, "digest": "sha256:" + "a" * 64,
+                "browser_download_url": f"https://github.com/{updates.REPO}/releases/download/{tag}/{updates.INSTALLER}"}]}
 
 
 def cache_file(tmp_path, checked, latest="v0.2.0"):
     p = tmp_path / "update.json"
     p.write_text(json.dumps({"checked": checked, "latest": latest, "url": "https://example.test/r",
-                             "notes": "n", "zip": "z"}), "utf-8")
+                             "notes": "n"}), "utf-8")
     return p
 
 
@@ -133,7 +137,7 @@ def test_check_writes_the_cache_from_the_release_json(tmp_path):
     updates.check(p, "0.1.0", now=1.0, fetch=release)
     assert json.loads(p.read_text("utf-8")) == {
         "checked": 1.0, "latest": "v0.2.0", "url": "https://example.test/releases/0.2.0",
-        "notes": "What changed", "zip": "https://example.test/zip"}
+        "notes": "What changed", "installer": updates.installer_asset(release())}
 
 
 def test_check_404_caches_no_release(tmp_path):
@@ -178,3 +182,30 @@ def test_version_has_a_changelog_section():
     changelog = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
     text = changelog.read_text(encoding="utf-8")
     assert updates.changelog_section(text, hunt_companion.__version__) is not None
+
+
+def test_the_installer_is_found_with_its_checksum():
+    a = updates.installer_asset(release())
+    assert a["url"].endswith("/v0.2.0/HuntCompanion-Setup.exe") and a["sha256"] == "a" * 64
+
+
+@pytest.mark.parametrize("change", [
+    {"name": "Something-Else.exe"}, {"digest": None}, {"digest": "md5:abc"},
+    {"browser_download_url": "https://example.test/HuntCompanion-Setup.exe"}])
+def test_an_installer_that_cannot_be_verified_is_ignored(change):
+    rel = release()
+    rel["assets"][1].update(change)
+    assert updates.installer_asset(rel) is None
+    assert updates.installer_asset({}) is None
+
+
+def test_download_checks_the_checksum(tmp_path):
+    data = b"MZ installer"
+    good = {"url": "https://example.test/x", "sha256": hashlib.sha256(data).hexdigest()}
+    opener = lambda req, timeout: io.BytesIO(data)
+    exe = updates.download_installer(good, tmp_path / "up", opener)
+    assert exe.read_bytes() == data
+    exe.unlink()
+    with pytest.raises(RuntimeError, match="checksum"):
+        updates.download_installer({**good, "sha256": "0" * 64}, tmp_path / "up", opener)
+    assert list((tmp_path / "up").iterdir()) == []  # nothing that could be run by mistake

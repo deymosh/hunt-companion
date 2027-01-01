@@ -36,7 +36,12 @@ The Videos folder is wherever Windows has it (another drive or OneDrive included
 Once a day the app asks GitHub for the latest release of Hunt Companion (only the public
 release list is read; nothing about you is sent). Settings > App > Check for updates turns
 it off, and **Check now** asks right away. When a newer release is out, a brass button
-shows in the top bar, and **Settings > App > Update** installs it:
+shows in the top bar, and **Settings > App > Update** installs it. How depends on the copy you have:
+
+- **Installed**: the app downloads the release's installer, checks it against the SHA-256 GitHub publishes for
+  it, and runs it. The app and the watcher close and open again by themselves.
+- **Portable**: **Download** opens the release page. Close the app and unzip the new one over the folder.
+- **From the source**: the steps below.
 
 1. A PowerShell window opens with `scripts\update.ps1`. It closes the app and the watcher.
 2. A folder from the release zip gets the new release's files copied over it (`venv` is
@@ -44,6 +49,9 @@ shows in the top bar, and **Settings > App > Update** installs it:
    a branch, or with local changes, is left alone: update it with git yourself.
 3. `scripts\setup.ps1` runs (it is safe to run again and installs any new requirement),
    then the app starts again.
+
+Uninstalling (Windows Settings > Apps) removes the program and its start with Windows, and leaves your clips,
+settings and match history. ffmpeg and OBS stay too: other programs may use them.
 
 Your clips and settings live outside the program folder, so an update never touches them.
 `python -m hunt_companion --version` prints the version, and [CHANGELOG.md](../CHANGELOG.md)

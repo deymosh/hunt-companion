@@ -8,13 +8,12 @@ The work, in order. Each item names what it needs and the rule it must keep.
    kills on a key (Settings > Capture > Save clips with OBS), but it is off. Measure Hunt's frame times
    in a real match with OBS and without it first: nothing may cost the player frames. The same
    measurement decides whether *auto* goes on recording whole matches.
-2. **The installer.** Inno Setup, per user, no admin rights, around `Hunt Companion.exe` with an
-   embedded Python, built by the release workflow. Updates then run the new installer silently. Try
-   the in-app update from v0.1.0 first. Running from the source stays the other supported way:
-   the installer never becomes the only one. An unsigned installer makes Windows
-   warn about an unknown publisher, so the README explains that warning and how to check the download's
-   hash. SignPath Foundation signs open-source projects for free, and winget would make installing one
-   command: look at what each requires.
+2. **Fewer warnings for the installer.** It isn't signed, so Windows warns about an unknown publisher.
+   SignPath Foundation signs open-source projects for free, with the foundation as the publisher. Its terms (a
+   draft, read January 2027) ask for an OSI licence, builds from CI, two-factor login, a code signing policy
+   page, manual approval of each release and a "verifiable reputation" without a number. They name no
+   identity check, but the application form hasn't been looked at. winget would make installing one
+   command: what it asks of a publisher is still to be read. The first release with an installer comes before both.
 3. **Exact MMR with nothing to open.** Ask the author of bayouledger.com for a small lookup by Steam
    ID, for players who opt in on both sides. Off by default and credited. Reading the stars from
    the Team Details screen is the fallback: it needs the player to open that screen, and it shows
