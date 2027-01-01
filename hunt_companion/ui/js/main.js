@@ -17,7 +17,6 @@ function init() {
     logMeta: document.getElementById("logMeta"),
     watcherBtn: document.getElementById("watcherBtn"),
     toast: document.getElementById("toast"),
-    musicView: document.getElementById("musicView"),
     mapView: document.getElementById("mapView"),
     loadoutsView: document.getElementById("loadoutsView"),
     matchesView: document.getElementById("matchesView"),
@@ -50,7 +49,7 @@ function init() {
     if (configUnsaved()) e.preventDefault();
   });
 
-  // the tray notification ("Short ready") calls this to open that fight
+  // the tray notification ("Clip copied") calls this to open that fight
   window.HC = { openGroup: openGroupFromStats, openRecording: openRecording };
   const hash = /^#group=(.+)$/.exec(window.location.hash || "");
   if (hash) state.pendingGroupId = decodeURIComponent(hash[1]);

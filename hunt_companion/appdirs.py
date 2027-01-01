@@ -1,14 +1,14 @@
 """Where the player's files live: two roots, one for what the player browses and one for the app.
 
 - media (%USERPROFILE%\\Videos\\Hunt Clips): raw\\ (NVIDIA clips, OBS replays, match recordings
-  and their marks), shorts\\, music\\, obs_buffer\\ (OBS's recording path, set by obs-setup).
+  and their marks), obs_buffer\\ (OBS's recording path, set by obs-setup).
 - app (%LOCALAPPDATA%\\HuntCompanion): config.json, data\\ (match archive, records, summaries,
-  items, map images), work\\ (render work and the app's caches), logs\\. None of it is meant for
+  items, map images), work\\ (caches), logs\\. None of it is meant for
   browsing, and keeping it out of Videos keeps caches out of the player's video library and its
   backups.
 
 `--base DIR` (test instances, tools) keeps one flat root: both parts in DIR. The app passes its
-`--base` on to the render child and to a watcher it starts, so they all agree on the paths.
+`--base` on to the processes it starts, so they all agree on the paths.
 """
 from __future__ import annotations
 
@@ -49,14 +49,6 @@ class Dirs:
     @property
     def raw(self) -> Path:
         return self.media / "raw"
-
-    @property
-    def shorts(self) -> Path:
-        return self.media / "shorts"
-
-    @property
-    def music(self) -> Path:
-        return self.media / "music"
 
     # app root: the app's own files
     @property

@@ -163,7 +163,7 @@ function renderLoadouts() {
     '<div class="page-actions"><button type="button" class="btn btn-primary btn-sm" data-action="lo-new">New loadout</button></div></div>';
   if (!data.items || !data.items.length) {
     els.loadoutsView.innerHTML = head +
-      '<section class="panel"><div class="music-empty"><span></span><div><h2>No item prices yet</h2>' +
+      '<section class="panel"><div class="lo-noprices"><div><h2>No item prices yet</h2>' +
       "<p>Item prices come from the Hunt wiki. Run <code>tools\\hunt_items.py</code> once to fetch them " +
       "(setup.ps1 does this for you).</p></div></div></section>";
     return;

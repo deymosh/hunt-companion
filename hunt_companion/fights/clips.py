@@ -76,7 +76,7 @@ class Group:
     events: list[tuple[float, bool]] = field(default_factory=list)  # (merged time, is_kill)
     rec: Recording | None = None   # set when the fight is cut from a full-match recording
     wall0: datetime | None = None  # wall-clock time of merged t=0 (recording groups)
-    fixed_name: str | None = None  # frozen before unusable marks are dropped, so the Short keeps its name
+    fixed_name: str | None = None  # frozen before unusable marks are dropped, so the shared clip keeps its name
 
     @property
     def name(self) -> str:
@@ -116,25 +116,26 @@ def mark_deaths(clips: list[Clip], matches: list) -> None:
         if death is not None:
             c.kill = not death
 
-def load_clips(raw: Path, matches: list | None = None) -> list[Clip]:
+def scan(raw: Path, matches: list, recordings: list[Recording]) -> list[Clip]:
+    """Every clip in raw\\ and every mark, by time. Clip lengths are left out (0): reading them took
+    about 25 s with 369 clips."""
     clips = []
-    for p in sorted(raw.glob("*.mp4")):
-        c = clip_from_name(p)
-        if c is None:
-            print(f"  skip (unrecognised name): {p.name}")
-            continue
-        try:
-            c.dur = probe_duration(p)
-        except (OSError, RuntimeError, ValueError, KeyError) as e:
-            print(f"  skip (unreadable: {e}): {p.name}")
-            continue
-        obs = raw / "obs" / f"{p.stem}.obs.mkv"
-        c.obs = obs if obs.exists() else None
-        clips.append(c)
+    for p in raw.glob("*.mp4"):  # every .mp4, then by its parsed name: never select clips by glob
+        if c := clip_from_name(p):
+            obs = raw / "obs" / f"{p.stem}.obs.mkv"
+            c.obs = obs if obs.exists() else None
+            clips.append(c)
     clips.sort(key=lambda c: (c.time, c.idx))
-    if matches:
-        mark_deaths(clips, matches)
-    return clips
+    mark_deaths(clips, matches)
+    return with_marks(clips, recordings)
+
+def find_fight(raw: Path, name: str, matches: list) -> Group | None:
+    """One fight by its id, with its clips' lengths."""
+    g = next((g for g in group_clips(scan(raw, matches, load_recordings(raw))) if g.name == name), None)
+    for c in g.clips if g else []:
+        if not c.is_mark:
+            c.dur = probe_duration(c.path)
+    return g
 
 REC_DIR = "matches"        # raw/matches: full-match recordings + marks
 
@@ -169,11 +170,6 @@ def load_recordings(raw: Path) -> list[Recording]:
                 print(f"  bad marks file {marks_file.name}: {e}")
         out.append(rec)
     return out
-
-def load_events(raw: Path, matches: list | None = None) -> list[Clip]:
-    """NVIDIA clips + manual marks (as zero-length pseudo clips), sorted by time. `matches` (Game.log)
-    decides kill/death where it covers a clip."""
-    return with_marks(load_clips(raw, matches), load_recordings(raw))
 
 def with_marks(clips: list[Clip], recordings: list[Recording]) -> list[Clip]:
     """Add manual marks as zero-length pseudo clips. A mark that repeats an NVIDIA event (same kind,

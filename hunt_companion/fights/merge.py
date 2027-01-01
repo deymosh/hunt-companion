@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 
 from hunt_companion.ffmpeg import FFMPEG, run
-from hunt_companion.shorts.clips import EVENT_AFTER_END, FPS, Group, Recording
-from hunt_companion.shorts.align import OBS_MIN_CORR, OBS_MIN_RMS, OBS_SEARCH, audio_mono, audio_streams, find_offset, lowpass, rec_audio
+from hunt_companion.fights.clips import EVENT_AFTER_END, FPS, Group, Recording
+from hunt_companion.fights.align import OBS_MIN_CORR, OBS_MIN_RMS, OBS_SEARCH, audio_mono, audio_streams, find_offset, lowpass, rec_audio
 
 
 def build_timeline(g: Group) -> None:

@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from hunt_companion.ffmpeg import FFMPEG, run
-from hunt_companion.shorts.clips import Group
+from hunt_companion.fights.clips import Group
 
 
 PRE_ROLL = 14.0           # seconds kept before the first kill
@@ -129,12 +129,3 @@ def keep_segments(g: Group, total: float, deaths: list[tuple[float, float]], pre
 
 def select_expr(segs: list[tuple[float, float]]) -> str:
     return "+".join(f"between(t\\,{a:.3f}\\,{b:.3f})" for a, b in segs)
-
-def output_time(t: float, segs: list[tuple[float, float]]) -> float | None:
-    """Merged-timeline time -> time in the cut (concatenated) Short, or None if it was trimmed."""
-    acc = 0.0
-    for a, b in segs:
-        if a <= t < b:
-            return acc + (t - a)
-        acc += b - a
-    return None

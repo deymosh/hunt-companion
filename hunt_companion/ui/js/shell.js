@@ -43,7 +43,7 @@ async function pollStatus() {
       polls.statusAgain = false;
       scheduleStatusPoll(120);
     } else {
-      const running = !!(state.job && state.job.state === "running");
+      const running = !!(state.copy && state.copy.state === "running");
       scheduleStatusPoll(running ? 1000 : 3000);
     }
   }
@@ -70,23 +70,6 @@ async function pollGroups() {
   try {
     const data = await requestJson("/api/groups", { timeout: 180000 });
     if (!data || !Array.isArray(data.groups)) throw new Error("Bad groups response");
-    const layouts = Array.isArray(data.layouts)
-      ? data.layouts.filter(function (layout) { return typeof layout === "string" && layout; })
-      : [];
-    state.layouts = layouts.length ? layouts : DEFAULT_LAYOUTS.slice();
-    state.layouts.sort(function (a, b) {
-      const ia = DEFAULT_LAYOUTS.indexOf(a), ib = DEFAULT_LAYOUTS.indexOf(b);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-    });
-    if (!state.defaultsApplied && data.defaults) {
-      // render panel starts from Settings > Shorts
-      state.defaultsApplied = true;
-      if (typeof data.defaults.layout === "string") state.layout = data.defaults.layout;
-      if (Number.isFinite(Number(data.defaults.music_vol))) state.musicVol = clamp01(data.defaults.music_vol);
-      if (typeof data.defaults.audio === "string") state.audio = data.defaults.audio;
-      if (state.detail.groupId) state.detail.groupId = null; // rebuild with the defaults
-    }
-    if (!state.layouts.includes(state.layout)) state.layout = state.layouts[0];
     state.groups = data.groups.filter(function (group) {
       return group && typeof group === "object" && group.id;
     });
@@ -176,14 +159,6 @@ function pauseAllPlayback() {
       /* ignore */
     }
   }
-  const short = document.getElementById("shortVideo");
-  if (short) {
-    try {
-      short.pause();
-    } catch (_) {
-      /* ignore */
-    }
-  }
   Array.prototype.forEach.call(document.querySelectorAll("#sourcePanel audio"), function (audio) {
     try {
       audio.pause();
@@ -201,7 +176,6 @@ function switchView(view) {
   const clips = view === "clips";
 
   pauseAllPlayback();
-  stopMusic();
   if (view !== "matches") {
     flushMarks();
     stopRecLoop();
@@ -211,7 +185,6 @@ function switchView(view) {
   if (els.matchesView) els.matchesView.hidden = view !== "matches";
   if (view === "matches") loadRecordings();
   if (els.statsView) els.statsView.hidden = view !== "stats";
-  if (els.musicView) els.musicView.hidden = view !== "music";
   if (els.mapView) els.mapView.hidden = view !== "map";
   if (els.loadoutsView) els.loadoutsView.hidden = view !== "loadouts";
   if (els.settingsView) els.settingsView.hidden = view !== "settings";
@@ -224,7 +197,6 @@ function switchView(view) {
   } else {
     stopStatsPoll();
   }
-  if (view === "music") loadMusic();
   if (view === "map") {
     loadMap(mapState.pendingOpen);
     mapState.pendingOpen = null;
@@ -257,16 +229,6 @@ async function toggleFavorite() {
   }
 }
 
-function setMenu(open) {
-  state.menuOpen = open;
-  const group = currentGroup();
-  if (group) updateDetailHeader(group);
-  if (open) {
-    const first = document.querySelector(".menu button:not(:disabled)");
-    if (first) first.focus();
-  }
-}
-
 function askConfirm(title, text, yesLabel, fn) {
   state.confirmFn = fn;
   state.lastFocus = document.activeElement;
@@ -286,40 +248,31 @@ function closeOverlays() {
   return wasOpen;
 }
 
-function confirmDelete(what) {
+function confirmDelete() {
   const group = currentGroup();
   if (!group) return;
-  setMenu(false);
-  const when = formatTime(group.time) + " on " + formatDateLong(group.time);
-  if (what === "short") {
-    askConfirm("Delete the Short?", "The Short of the " + when + " fight goes to the Recycle Bin. The clips stay, so you can render it again.",
-      "Delete Short", function () { doDelete(group, "short"); });
-  } else {
-    const n = (group.clips || []).length;
-    askConfirm("Delete the whole fight?", "The " + n + " " + plural(n, "clip") + " from " + when +
-      ", their OBS replays, the Short and its work files go to the Recycle Bin (" + formatBytes(group.size) +
-      "). You can restore them from there.", "Delete fight", function () { doDelete(group, "fight"); });
-  }
+  const n = (group.clips || []).length;
+  askConfirm("Delete the fight?", "The " + n + " " + plural(n, "clip") + " from " + formatTime(group.time) + " on " +
+    formatDateLong(group.time) + " and " + (n === 1 ? "its" : "their") + " OBS sound go to the Recycle Bin (" +
+    formatBytes(group.size) + "). You can restore them from there.", "Delete fight", function () { doDelete(group); });
 }
 
-async function doDelete(group, what) {
+async function doDelete(group) {
   try {
     await requestJson("/api/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ group: group.id, what: what })
+      body: JSON.stringify({ group: group.id })
     });
-    toast(what === "short" ? "Short deleted. It's in the Recycle Bin." : "Fight deleted. It's in the Recycle Bin.");
-    if (what === "fight") {
-      const vis = visibleGroups();
-      const i = vis.findIndex(function (g) { return g.id === group.id; });
-      const next = vis[i + 1] || vis[i - 1];
-      state.groups = state.groups.filter(function (g) { return g.id !== group.id; });
-      if (next) selectGroup(next.id);
-      else ensureSelection();
-      renderSidebar();
-      renderDetail();
-    }
+    toast("Fight deleted. It's in the Recycle Bin.");
+    const vis = visibleGroups();
+    const i = vis.findIndex(function (g) { return g.id === group.id; });
+    const next = vis[i + 1] || vis[i - 1];
+    state.groups = state.groups.filter(function (g) { return g.id !== group.id; });
+    if (next) selectGroup(next.id);
+    else ensureSelection();
+    renderSidebar();
+    renderDetail();
     refreshGroupsSoon(100);
   } catch (e) {
     toast("Could not delete: " + (e && e.message ? e.message : "no answer"));
@@ -349,14 +302,8 @@ async function openInExplorer(kind, name) {
 }
 
 function openFolder(kind) {
-  if (["raw", "shorts", "base", "music", "maps"].indexOf(kind) === -1) return;
+  if (["raw", "base", "maps"].indexOf(kind) === -1) return;
   openInExplorer(kind);
-}
-
-function openCurrentShort() {
-  const group = currentGroup();
-  if (!group || !group.short) return;
-  openInExplorer("shorts", group.id + ".mp4");
 }
 
 function openCurrentRaw() {
@@ -426,4 +373,36 @@ function toast(message) {
   state.toastTimer = window.setTimeout(function () {
     els.toast.hidden = true;
   }, 3400);
+}
+
+/* ---------- helpers for the page tabs ---------- */
+
+function pageSkeleton(title) {
+  return (
+    '<div class="page-head"><div><h1>' + escapeHtml(title) + "</h1></div></div>" +
+    '<div class="skel-tiles" aria-hidden="true"><span class="skel"></span><span class="skel"></span><span class="skel"></span>' +
+    '<span class="skel"></span><span class="skel"></span><span class="skel"></span></div>' +
+    '<div class="skel" style="height:260px" aria-hidden="true"></div>'
+  );
+}
+
+function copyText(text, done) {
+  function fallback() {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    toast(ok ? done : "Could not copy: " + text);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { toast(done); }, fallback);
+  } else {
+    fallback();
+  }
 }

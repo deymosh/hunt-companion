@@ -1,8 +1,8 @@
 """python -m hunt_companion <command> [options]
 
   app        the desktop app (--tray, --browser, --port, --base)
-  watcher    background capture: OBS replay buffer, NVIDIA clips, renders
-  render     turn fights into Shorts (--dry-run, --only N, --force, --recording ID, ...)
+  watcher    background capture: OBS replay buffer, NVIDIA clips, match recordings
+  clip       one fight as a video under 10 MB, for a chat (--group ID --out FILE)
   matches    list the matches found in Game.log and the archive
   obs-setup  configure OBS (HuntCompanion profile, websocket, test save)
   overlay    the status overlay (started by the watcher; --demo shows sample messages)
@@ -20,7 +20,7 @@ from hunt_companion import __version__
 COMMANDS = {
     "app": "hunt_companion.app.server",
     "watcher": "hunt_companion.capture.watcher",
-    "render": "hunt_companion.shorts.cli",
+    "clip": "hunt_companion.fights.export",
     "matches": "hunt_companion.gamelog",
     "obs-setup": "hunt_companion.capture.obs_setup",
     "overlay": "hunt_companion.overlay",

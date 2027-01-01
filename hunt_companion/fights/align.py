@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from hunt_companion.ffmpeg import FFMPEG, FFPROBE, NOWIN, run
-from hunt_companion.shorts.clips import Clip
+from hunt_companion.fights.clips import Clip
 
 
 OBS_SAVE_LAG = 1.0        # OBS replay ends ~this long after the NVIDIA clip ends (watcher reaction time)

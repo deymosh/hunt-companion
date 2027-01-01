@@ -5,7 +5,6 @@
 
 function handleClick(event) {
   if (!(event.target instanceof Element)) return;
-  if (state.menuOpen && !event.target.closest(".menu-wrap")) setMenu(false);
   if (event.target.classList.contains("overlay")) {
     closeOverlays(); // click on the dimmed backdrop
     return;
@@ -26,14 +25,11 @@ function handleClick(event) {
     case "favorite":
       toggleFavorite();
       break;
-    case "delete-menu":
-      setMenu(!state.menuOpen);
-      break;
-    case "delete-short":
-      confirmDelete("short");
-      break;
     case "delete-fight":
-      confirmDelete("fight");
+      confirmDelete();
+      break;
+    case "copy-clip":
+      copyClip();
       break;
     case "confirm-yes": {
       const fn = state.confirmFn;
@@ -47,15 +43,6 @@ function handleClick(event) {
       break;
     case "help":
       openHelp();
-      break;
-    case "music-play":
-      toggleMusic(Number(actionEl.dataset.idx));
-      break;
-    case "music-reload":
-      loadMusic();
-      break;
-    case "music-pack":
-      startMusicPack();
       break;
     case "map-select":
       selectMap(actionEl.dataset.map);
@@ -118,9 +105,6 @@ function handleClick(event) {
     case "lo-delete":
       loDelete();
       break;
-    case "copy-credit":
-      copyText(actionEl.dataset.text || "", "Credit copied. Paste it into the video description.");
-      break;
     case "settings-save":
       saveSettings();
       break;
@@ -139,12 +123,6 @@ function handleClick(event) {
         const btn = els.settingsView.querySelector('[data-action="capture-hotkey"]');
         if (btn) btn.focus();
       }
-      break;
-    case "setting-layout":
-      setDraft("shorts.layout", actionEl.dataset.layout);
-      Array.prototype.forEach.call(els.settingsView.querySelectorAll('[data-action="setting-layout"]'), function (t) {
-        t.setAttribute("aria-checked", t === actionEl ? "true" : "false");
-      });
       break;
     case "clean":
       cleanCache(actionEl.dataset.what);
@@ -200,9 +178,6 @@ function handleClick(event) {
       event.stopPropagation();
       addMark("death", Number(actionEl.dataset.t));
       break;
-    case "rec-render":
-      renderRecording();
-      break;
     case "open-recording":
       openRecording(actionEl.dataset.id, actionEl.dataset.t);
       break;
@@ -240,15 +215,6 @@ function handleClick(event) {
     case "mute-track":
       toggleTrackMute(Number(actionEl.dataset.track));
       break;
-    case "layout":
-      setLayout(actionEl.dataset.layout);
-      break;
-    case "render":
-      startRender();
-      break;
-    case "open-short":
-      openCurrentShort();
-      break;
     case "open-raw":
       openCurrentRaw();
       break;
@@ -256,12 +222,6 @@ function handleClick(event) {
       if (currentGroup()) {
         state.sourceRetry = Date.now();
         buildSource(currentGroup());
-      }
-      break;
-    case "retry-short":
-      if (currentGroup()) {
-        state.shortRetry = Date.now();
-        buildShort(currentGroup());
       }
       break;
     default:
@@ -298,22 +258,11 @@ function handleInput(event) {
   if (setting && state.configDraft) {
     if (setting.type === "radio" && !setting.checked) return;
     setDraft(setting.dataset.setting, readSetting(setting));
-    if (setting.dataset.setting === "shorts.music_vol") {
-      const lab = document.getElementById("setMusicVol");
-      if (lab) lab.textContent = Math.round(Number(setting.value) * 100) + "%";
-    }
     return;
   }
   const input = event.target.closest("input[data-range]");
   if (!input) return;
   const value = clamp01(input.value);
-
-  if (input.dataset.range === "music") {
-    state.musicVol = value;
-    const label = document.getElementById("musicVolValue");
-    if (label) label.textContent = Math.round(value * 100) + "%";
-    return;
-  }
 
   if (input.dataset.range === "track") {
     const index = Number(input.dataset.track);
@@ -340,13 +289,6 @@ function handleChange(event) {
     if (setting.type === "radio" && !setting.checked) return;
     setDraft(setting.dataset.setting, readSetting(setting));
     return;
-  }
-  const select = event.target.closest("select[data-select]");
-  if (!select) return;
-  if (select.dataset.select === "audio") {
-    state.audio = select.value === "music" || select.value === "keep" ? select.value : "auto";
-    const hint = document.getElementById("audioHint");
-    if (hint) hint.textContent = audioHintText(currentGroup());
   }
 }
 
@@ -432,9 +374,6 @@ function handleKeydown(event) {
   if (event.key === "Escape") {
     if (closeOverlays()) {
       event.preventDefault();
-    } else if (state.menuOpen) {
-      event.preventDefault();
-      setMenu(false);
     } else if (isDrawerOpen()) {
       event.preventDefault();
       setDrawer(false);
@@ -481,6 +420,13 @@ function handleKeydown(event) {
     }
     return;
   }
+  // Ctrl+C with nothing selected copies the fight, the way it copies a file in Explorer
+  if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c" && state.view === "clips" &&
+      !String(window.getSelection())) {
+    event.preventDefault();
+    copyClip();
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey) return;
 
   // the match timeline owns K, D, arrows, , . [ ] while it is open
@@ -495,7 +441,7 @@ function handleKeydown(event) {
   }
   // global keys
   const key = event.key;
-  const views = { c: "clips", x: "matches", s: "stats", p: "map", o: "loadouts", m: "music", ",": "settings" };
+  const views = { c: "clips", x: "matches", s: "stats", p: "map", o: "loadouts", ",": "settings" };
   if (views[key.toLowerCase()] && !event.shiftKey) {
     event.preventDefault();
     switchView(views[key.toLowerCase()]);
@@ -532,19 +478,12 @@ function handleKeydown(event) {
   }
   if (key === "Delete") {
     event.preventDefault();
-    confirmDelete("fight");
+    confirmDelete();
     return;
   }
   if (lower === "e") {
     event.preventDefault();
-    const g = currentGroup();
-    if (g && g.short) openCurrentShort();
-    else openCurrentRaw();
-    return;
-  }
-  if (lower === "r") {
-    event.preventDefault();
-    startRender();
+    openCurrentRaw();
     return;
   }
   if (lower === "t") {
@@ -558,14 +497,6 @@ function handleKeydown(event) {
     if (g && g.clips && g.clips.length > 1) {
       const n = g.clips.length;
       switchClip((state.activeClipIdx + (key === "]" ? 1 : n - 1)) % n);
-    }
-    return;
-  }
-  if (/^[1-5]$/.test(key)) {
-    const layout = state.layouts[Number(key) - 1];
-    if (layout) {
-      event.preventDefault();
-      setLayout(layout);
     }
     return;
   }

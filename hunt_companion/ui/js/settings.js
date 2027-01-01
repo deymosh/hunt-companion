@@ -59,40 +59,6 @@ function renderSettings() {
   const c = state.configDraft;
   if (!c) return;
   const scroll = els.settingsView.scrollTop;
-  const layoutTiles = state.layouts.map(function (l) {
-    const label = LAYOUT_LABELS[l] || l;
-    return (
-      '<button type="button" class="layout-tile" role="radio" aria-checked="' + (c.shorts.layout === l ? "true" : "false") +
-      '" data-action="setting-layout" data-layout="' + escapeHtml(l) + '" title="' + escapeHtml(label) + '">' +
-      '<span class="layout-frame" aria-hidden="true"><span class="layout-block"></span></span>' +
-      '<span class="layout-name">' + escapeHtml(label) + "</span></button>"
-    );
-  }).join("");
-  const when = [
-    ["manual", "Manual", "Fights wait in Clips until you press Render. Nothing renders on its own."],
-    ["after_hunt", "After Hunt closes", "Nothing renders while the game runs. Lightest on your PC."],
-    ["between_matches", "Between matches", "Right after a match ends, in the menu. Quick on the GPU encoder."],
-    ["while_playing", "As soon as a fight ends", "Renders mid-match too. Can cost frames."]
-  ].map(function (o) {
-    return (
-      '<label class="choice"><input type="radio" name="render_when" data-setting="watcher.render_when" value="' + o[0] + '"' +
-      (c.watcher.render_when === o[0] ? " checked" : "") + "><b>" + o[1] + "</b><span>" + o[2] + "</span></label>"
-    );
-  }).join("");
-  const audioSel =
-    '<div class="select-wrap" style="width:240px"><select data-setting="shorts.audio">' +
-    [["auto", "OBS game track, else original mix"], ["music", "Music only"], ["keep", "Original mix, with voices"]]
-      .map(function (o) {
-        return '<option value="' + o[0] + '"' + (c.shorts.audio === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
-      }).join("") +
-    "</select></div>";
-  const overlaySel =
-    '<div class="select-wrap" style="width:240px"><select data-setting="shorts.overlay">' +
-    [["kills", "Kill banner (KILL / DOUBLE KILL)"], ["off", "No banner"]]
-      .map(function (o) {
-        return '<option value="' + o[0] + '"' + (c.shorts.overlay === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
-      }).join("") +
-    "</select></div>";
   const cap = c.capture || { record_matches: "auto", quality: "balanced", keep_after_cut: "fights", keep_days: 7, max_gb: 100 };
   const sel = function (path, value, opts, width) {
     return '<div class="select-wrap" style="width:' + (width || 240) + 'px"><select data-setting="' + path + '">' +
@@ -105,10 +71,10 @@ function renderSettings() {
       sel("capture.record_matches", cap.record_matches, [["auto", "Auto"], ["on", "Always"], ["off", "Never"]], 150)) +
     settingRow("Video quality", "Takes effect the next time OBS starts. Balanced matches NVIDIA's own clips.",
       sel("capture.quality", cap.quality, [["high", "High · about 11.7 GB/hour"], ["balanced", "Balanced · about 5.9 GB/hour"], ["small", "Small · about 3.6 GB/hour"]], 240)) +
-    settingRow("After the Shorts are cut", "Keeping only the fights frees most of the space; your marks stay.",
+    settingRow("Once you have marked a match", "Two days after your last mark. Keeping only the fights frees most of the space; your marks stay.",
       sel("capture.keep_after_cut", cap.keep_after_cut, [["fights", "Keep 30 s around each fight"], ["all", "Keep the whole match"]], 240)) +
     settingRow("Delete unmarked recordings after", "Matches you never marked.", numInput("capture.keep_days", cap.keep_days, "1", "days")) +
-    settingRow("Space for recordings", "The oldest go first beyond this (never one with fights still to cut).", numInput("capture.max_gb", cap.max_gb, "10", "GB"));
+    settingRow("Space for recordings", "The oldest go first beyond this (never one you marked).", numInput("capture.max_gb", cap.max_gb, "10", "GB"));
   const sum = c.summary || { mode: "auto", hotkey: "F8" };
   const ov = c.overlay || { notes: false, counter: false };
   const keyLabel = state.hotkeyCapture ? "Press a key…" : sum.hotkey || "Off";
@@ -128,44 +94,35 @@ function renderSettings() {
   els.settingsView.innerHTML =
     '<div class="page-head"><div><h1>Settings</h1><p>Saved in ' +
     escapeHtml(state.status && state.status.paths && state.status.paths.config ? state.status.paths.config : "config.json") +
-    ". The watcher picks up changes within a few seconds; new renders use them right away.</p></div>" +
+    ". The watcher picks up changes within a few seconds.</p></div>" +
     '<div class="page-actions"><span class="save-state ' + state.configSaved + '" id="saveState">' + saveText + "</span>" +
     '<button type="button" class="btn btn-ghost btn-sm" data-action="settings-reset"' + (configUnsaved() ? "" : " disabled") + ">Discard</button>" +
     '<button type="button" class="btn btn-primary btn-sm" data-action="settings-save"' + (configUnsaved() ? "" : " disabled") + ">Save changes</button></div></div>" +
     '<div class="settings-grid">' +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>Shorts</h2><p>Defaults for new renders</p></div>' +
-    settingRow("Layout", "Follow and Square crop the centre, so hunters look 1.8× bigger than in Fit. Follow pans that crop towards fighters when they run wide.", '<div class="layout-picker" role="radiogroup" aria-label="Default layout">' + layoutTiles + "</div>", true) +
-    settingRow("Music volume", "Ducked under gunshots and footsteps.",
-      '<div class="range-wrap"><input type="range" min="0" max="1" step="0.01" data-setting="shorts.music_vol" value="' + c.shorts.music_vol +
-      '" aria-label="Music volume"><span class="field-value" id="setMusicVol">' + Math.round(c.shorts.music_vol * 100) + "%</span></div>") +
-    settingRow("Before the first kill", "How much of the approach the Short keeps.", numInput("shorts.pre_roll", c.shorts.pre_roll, "0.5", "s")) +
-    settingRow("After the last event", "Keeps the reaction after the kill.", numInput("shorts.post_roll", c.shorts.post_roll, "0.5", "s")) +
-    settingRow("Audio", "The OBS game track has no voices. A fight without one keeps NVIDIA's mix, voices included, unless you pick Music only.", audioSel) +
-    settingRow("Kill banner", "A brass KILL or DOUBLE KILL fades in near the kill.", overlaySel) +
-    "</section>" +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>Watcher</h2><p>Capture, and when Shorts render</p></div>' +
-    settingRow("When to render", "", '<div class="choice-list">' + when + "</div>", true) +
-    settingRow("Wait after the last clip", "A fight counts as over after this long without a new highlight.", numInput("watcher.settle", c.watcher.settle, "5", "s")) +
-    settingRow("Record separate tracks with OBS", "Game, Discord and mic on their own tracks, so Shorts keep the game sound without voices.", switchHtml("watcher.use_obs", c.watcher.use_obs)) +
+    '<div class="settings-col">' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>Watcher</h2><p>Clips, and their separate sound</p></div>' +
+    settingRow("Record separate tracks with OBS", "Game, Discord and mic on their own tracks, so you can mute voices, and copied clips leave them out.", switchHtml("watcher.use_obs", c.watcher.use_obs)) +
     settingRow("Keep the replay buffer on after Hunt closes", "", switchHtml("watcher.keep_buffer", c.watcher.keep_buffer)) +
-    settingRow("Keep OBS video", "Off: each OBS replay keeps only its audio tracks (about 3 MB instead of 150 MB). Shorts only use the audio.", switchHtml("watcher.keep_obs_video", c.watcher.keep_obs_video)) +
+    settingRow("Keep OBS video", "Off: each OBS replay keeps only its audio tracks (about 3 MB instead of 150 MB). The picture is NVIDIA's either way.", switchHtml("watcher.keep_obs_video", c.watcher.keep_obs_video)) +
     settingRow("Remove NVIDIA's copy", "Once a clip is safely copied to Hunt Clips\\raw, NVIDIA's own file is deleted so it isn't stored twice. NVIDIA's gallery then no longer lists it.", switchHtml("watcher.remove_nvidia_original", c.watcher.remove_nvidia_original)) +
     "</section>" +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>Capture</h2><p>Whole-match recordings</p></div>' +
-    captureRows + "</section>" +
-    '<div class="settings-col">' +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>In game</h2><p>Summary screen and overlay</p></div>' +
-    inGameRows + "</section>" +
     '<section class="panel settings-panel"><div class="panel-head"><h2>App</h2><p>Window, notifications and updates</p></div>' +
     settingRow("Closing the window keeps Hunt Companion in the tray", "Quit from the tray icon.", switchHtml("app.close_to_tray", c.app.close_to_tray)) +
-    settingRow("Notify me when a Short is ready", "Click the notification to open the fight.", switchHtml("app.notify_shorts", c.app.notify_shorts)) +
     settingRow("Start with Windows", "A tray icon and the watcher, without opening the window.", switchHtml("app.start_at_logon", c.app.start_at_logon)) +
     settingRow("Check for updates", "Once a day, asks GitHub for the latest release. Nothing about you is sent.", switchHtml("app.check_updates", c.app.check_updates)) +
     '<div id="updateBox">' + updateHtml() + "</div>" +
     "</section>" +
     "</div>" +
-    '<section class="panel settings-panel storage-wide"><div class="panel-head"><h2>Storage</h2><p>Videos in Hunt Clips, work files in the app folder</p></div>' +
+    '<div class="settings-col">' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>Capture</h2><p>Whole-match recordings</p></div>' +
+    captureRows + "</section>" +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>Storage</h2><p>On this PC</p></div>' +
     '<div id="storageBox">' + storageHtml() + "</div></section>" +
+    "</div>" +
+    '<div class="settings-col">' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>In game</h2><p>Summary screen and overlay</p></div>' +
+    inGameRows + "</section>" +
+    "</div>" +
     "</div>";
   els.settingsView.scrollTop = scroll;
 }
@@ -183,14 +140,13 @@ function overlayFoot() {
     "They show in every window mode but Fullscreen." + mode + "</p>";
 }
 
+// A part with nothing in it and nothing to do is left out.
 const STORAGE_PARTS = [
   ["clips", "NVIDIA clips", "raw\\ (your backups of the highlights)", "#8b1e1e", null],
   ["obs", "OBS replays", "raw\\obs\\ (multi-track recordings)", "#a85a3a", null],
   ["recordings", "Match recordings", "raw\\matches\\ (whole matches for marking kills)", "#6e3b2c", null],
-  ["shorts", "Shorts", "shorts\\", "#b08d57", null],
-  ["music", "Music", "music\\", "#7e9466", null],
-  ["work", "Render work files", "merged videos and audio per fight; rebuilt on the next render", "#73808c", "work"],
-  ["app_cache", "Thumbnails and previews", "work\\_app\\; rebuilt when needed", "#4a4237", "app_cache"]
+  ["work", "Old work files", "left by versions that made Shorts; nothing uses them", "#73808c", "work"],
+  ["app_cache", "Thumbnails, previews and copied clips", "work\\_app\\; made again when needed", "#4a4237", "app_cache"]
 ];
 
 function storageHtml() {
@@ -204,6 +160,7 @@ function storageHtml() {
   }).join("");
   const rows = STORAGE_PARTS.map(function (p) {
     const v = d.parts[p[0]] || 0;
+    if (p[0] === "work" && !v) return "";
     return (
       '<div class="storage-row"><span class="swatch" style="background:' + p[3] + '"></span>' +
       '<span class="storage-name">' + escapeHtml(p[1]) + "<small>" + escapeHtml(p[2]) + "</small></span>" +
@@ -253,11 +210,6 @@ async function saveSettings() {
     state.config = res.config;
     state.configDraft = JSON.parse(JSON.stringify(res.config));
     state.configSaved = "saved";
-    // new defaults for the render panel
-    state.layout = res.config.shorts.layout;
-    state.musicVol = res.config.shorts.music_vol;
-    state.audio = res.config.shorts.audio;
-    state.detail.groupId = null;
     renderSettings();
     toast(res.warning ? res.warning : "Settings saved.");
   } catch (e) {
@@ -268,7 +220,7 @@ async function saveSettings() {
 }
 
 async function cleanCache(what) {
-  const names = { work: "render work files", app_cache: "thumbnails and previews" };
+  const names = { work: "old work files", app_cache: "thumbnails, previews and copied clips" };
   try {
     const res = await requestJson("/api/clean", {
       method: "POST",
@@ -365,7 +317,7 @@ function confirmUpdate() {
   const u = state.update;
   if (!u || !u.newer) return;
   askConfirm("Update to " + u.latest + "?", "Hunt Companion and the watcher close, a PowerShell window installs " + u.latest +
-    " and runs setup, then the app starts again. Your clips, Shorts and settings stay where they are.", "Update", installUpdate);
+    " and runs setup, then the app starts again. Your clips and settings stay where they are.", "Update", installUpdate);
 }
 
 async function installUpdate() {

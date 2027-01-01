@@ -264,7 +264,7 @@ def test_death_clips_without_a_finished_match_is_unknown():
 
 
 def test_mark_deaths_ignores_the_language_of_the_clip_name():
-    from hunt_companion import shorts as hs
+    from hunt_companion import fights as hs
     names = ["Hunt  Showdown 2026.12.08 - 21.12.24.01.Vous avez tué un chasseur.DVR.mp4",
              "Hunt  Showdown 2026.12.08 - 21.12.30.02.Vous êtes mort.DVR.mp4",
              "Hunt  Showdown 2026.12.08 - 21.14.00.03.You died.DVR.mp4"]  # name says death, log says kill
@@ -274,7 +274,7 @@ def test_mark_deaths_ignores_the_language_of_the_clip_name():
 
 
 def test_clip_from_name_falls_back_to_the_name():
-    from hunt_companion import shorts as hs
+    from hunt_companion import fights as hs
     assert hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4")).kill
     assert hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.37.You killed a hunter.DVR.mp4")).kill
     assert not hs.clip_from_name(Path("Hunt  Showdown 2026.12.08 - 21.22.53.38.Has muerto.DVR.mp4")).kill
@@ -294,7 +294,7 @@ def test_death_clips_trade_name_breaks_the_tie():
 
 
 def test_mark_deaths_trade_follows_the_spanish_names():
-    from hunt_companion import shorts as hs
+    from hunt_companion import fights as hs
     names = ["Hunt  Showdown 2026.12.08 - 21.12.30.73.Has muerto.DVR.mp4",
              "Hunt  Showdown 2026.12.08 - 21.12.30.74.Has matado a un cazador.DVR.mp4"]
     clips = [hs.clip_from_name(Path(n)) for n in names]

@@ -12,16 +12,16 @@ from statistics import median
 from hunt_companion.gamelog import NOT_PLAYED
 
 NIGHT_START_H = 6  # a "night" runs 06:00 to 06:00, so a session past midnight stays one session
-# Finished matches in the rolling extraction rate. Measured on 33 nights (542 matches): a night
-# holds 4 to 32 matches (median 14), so one night alone swings the rate by +-13 points (binomial
-# standard error at 36 %). 30 matches is about two nights and +-9 points: see docs/internals.md.
+# Finished matches in the rolling extraction rate. One night is too few: with 14
+# matches at a 36 % rate the binomial standard error is +-13 points. 30 matches bring it to +-9: see
+# docs/internals.md.
 EXTRACT_WINDOW = 30
 # Summary values the Stats tab averages, in display order. "xp" is the summary's total XP
 # (xp_total, else the bloodline row alone, see summary_value).
 SUMMARY_KEYS = ("dollars", "xp", "bounty", "monsters", "blood_bonds", "judgment_marks", "battle_pass")
 OUTCOMES = ("extracted", "died")
-# Waits an hour of the day needs before its median is shown: on 971 waits the 04:00 hour (30 of them)
-# is steady, while the hours with 1 to 4 waits are one odd night each.
+# Waits an hour of the day needs before its median is shown: on 971 waits an hour
+# with 30 of them is steady, while one with 1 to 4 is a single odd night.
 WAIT_MIN_N = 10
 # Bounty on the summary screen that means you carried a token out. On 142 Bounty Hunt summaries a death
 # never showed more than 275 (clues and cash), and extractions with a token started at 358.
@@ -165,8 +165,8 @@ def extraction_trend(matches: list[dict], window: int = EXTRACT_WINDOW) -> list[
 def wait_stats(matches: list[dict]) -> dict:
     """The wait before a match (gamelog.Wait), in seconds: the median, the slowest tenth, the median
     of the last EXTRACT_WINDOW matches, the time it took in all against the match time of the same
-    matches, and the median per local hour. Medians, because one long wait (12 min, measured) would
-    move a mean. An hour with fewer than WAIT_MIN_N waits keeps its count but gets no median."""
+    matches, and the median per local hour. Medians, because one very long wait would move
+    a mean. An hour with fewer than WAIT_MIN_N waits keeps its count but gets no median."""
     got = sorted((m for m in played(matches) if m.get("wait") is not None), key=lambda m: m["start"])
     hours: list[list[int]] = [[] for _ in range(24)]
     for m in got:

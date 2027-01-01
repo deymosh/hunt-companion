@@ -7,10 +7,11 @@ from hunt_companion import appdirs, config
 def test_default_roots_are_split(tmp_path):
     media, app = tmp_path / "Videos" / "Hunt Clips", tmp_path / "Local" / "HuntCompanion"
     d = appdirs.resolve(None, media, app)
-    assert (d.raw, d.shorts, d.music) == (media / "raw", media / "shorts", media / "music")
+    assert d.raw == media / "raw"
     assert d.config == app / "config.json"
     assert (d.data, d.work, d.logs) == (app / "data", app / "work", app / "logs")
     assert d.app_cache == app / "work" / "_app"
+    assert d.log_cache.parent == d.app_cache
     assert not d.explicit and d.base is None and d.base_args() == []
 
 

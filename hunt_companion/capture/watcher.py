@@ -1,18 +1,17 @@
-"""Watch NVIDIA Highlights for new Hunt clips and turn them into Shorts automatically.
+"""Watch NVIDIA Highlights for new Hunt clips and keep each one with its separate sound.
 
 For every new clip in %LOCALAPPDATA%\\Temp\\Highlights\\Hunt  Showdown:
   1. immediately ask OBS to save its replay buffer (obs-websocket SaveReplayBuffer), so the same
      moment is captured with separate tracks: 1 = Hunt only, 2 = Discord, 3 = mic
   2. copy the NVIDIA clip to Hunt Clips\\raw, move the OBS replay to raw\\obs\\<clip stem>.obs.mkv
-  3. once the fight is over (no new clip for --settle s) and, by default, once Hunt has closed,
-     run the render command for the new groups. Shorts use the OBS game track; without a usable
-     one they keep the original mix, voices included.
+
+Without Highlights it records whole matches instead (capture.record_matches), and after each match
+it reads the summary screen.
 
 While Hunt (HuntGame.exe) is running, OBS is started (minimised to tray) with the replay buffer on;
 the buffer is stopped when Hunt exits. Logs go to %LOCALAPPDATA%\\HuntCompanion\\logs\\watcher.log.
 
   venv\\Scripts\\python.exe -m hunt_companion watcher          # normal use (scripts\\start_watcher.bat)
-  venv\\Scripts\\python.exe -m hunt_companion watcher --render-while-playing
 """
 from __future__ import annotations
 
@@ -39,8 +38,8 @@ from hunt_companion.paths import ROOT
 from hunt_companion import appdirs, gamelog, processes, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
-from hunt_companion.shorts import FFMPEG, NAME_RE, NOWIN
-from hunt_companion.shorts.clips import name_is_kill
+from hunt_companion.fights import FFMPEG, NAME_RE, NOWIN
+from hunt_companion.fights.clips import name_is_kill
 
 NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
 NV_MCP = "http://127.0.0.1:13508/mcp"
@@ -65,7 +64,7 @@ def clip_time(name: str) -> datetime:
 
 
 def strip_video(p: Path) -> None:
-    """Keep only the audio tracks of an OBS replay (~146 MB -> ~3 MB). The Shorts only use the audio
+    """Keep only the audio tracks of an OBS replay (~146 MB -> ~3 MB). Only the audio is used
     (track 1 = clean game); the app shows the NVIDIA clip's picture with these tracks instead.
     Any failure keeps the full file."""
     tmp = p.with_name(p.name + ".audio.tmp.mkv")
@@ -215,8 +214,6 @@ class Watcher:
         self.copies: list[Copy] = []
         self.saves: list[Save] = []
         self.last_save: tuple[float, Path] | None = None  # (time, stored file) of the last finished save
-        self.to_render: set[datetime] = set()
-        self.last_activity = 0.0
         self.game_on = False
         self.cl = None
         hd = gamelog.hunt_dir()
@@ -224,7 +221,6 @@ class Watcher:
         self.match_start = None
         self.in_match: bool | None = None  # None = unknown (no live Game.log yet)
         self.match_ended = 0.0
-        self.render_thread: threading.Thread | None = None
         self.cfg_mtime = None
         full = config.load(a.base)
         self.cfg, self.cap, self.sum_cfg, self.ov_cfg = full["watcher"], full["capture"], full["summary"], full["overlay"]
@@ -256,16 +252,7 @@ class Watcher:
         full = config.load(self.a.base)
         self.cfg, self.cap, self.sum_cfg, self.ov_cfg = full["watcher"], full["capture"], full["summary"], full["overlay"]
         if not first:
-            log.info("settings reloaded: render %s, settle %.0fs, OBS %s", self.render_when, self.settle,
-                     "off" if self.no_obs else "on")
-
-    @property
-    def render_when(self) -> str:
-        return "while_playing" if self.a.render_while_playing else self.cfg["render_when"]
-
-    @property
-    def settle(self) -> float:
-        return self.a.settle if self.a.settle is not None else self.cfg["settle"]
+            log.info("settings reloaded: OBS %s", "off" if self.no_obs else "on")
 
     @property
     def no_obs(self) -> bool:
@@ -401,7 +388,7 @@ class Watcher:
         cl = self.client()
         try:
             if not cl or not cl.send("GetReplayBufferStatus", raw=True).get("outputActive"):
-                log.warning("  OBS replay buffer not running - NVIDIA clip only (the Short keeps the original mix)")
+                log.warning("  OBS replay buffer not running - NVIDIA clip only")
                 return
             try:
                 prev = cl.send("GetLastReplayBufferReplay", raw=True).get("savedReplayPath")
@@ -497,7 +484,6 @@ class Watcher:
                 continue
             log.info("new clip: %s", p.name)
             self.count_clip(p.name)
-            self.last_activity = time.time()
             self.request_save(p.stem)
             self.copies.append(Copy(p))
 
@@ -531,8 +517,6 @@ class Watcher:
                 c.size = -1
                 continue
             self.copies.remove(c)
-            self.to_render.add(clip_time(c.src.name))
-            self.last_activity = now
 
     # ---- Game.log (match context) ---------------------------------------------------------------
     def poll_log(self):
@@ -787,58 +771,6 @@ class Watcher:
         except (OSError, ValueError):  # ValueError: close_overlay closed stdin first
             self.overlay = None
 
-    # ---- rendering -----------------------------------------------------------------------------
-    def rendering(self) -> bool:
-        return bool(self.render_thread and self.render_thread.is_alive())
-
-    def maybe_render(self) -> bool:
-        """Start a render in the background when the settings allow it. True if one was started."""
-        if self.rendering() or self.copies or self.saves:
-            return False
-        if not self.to_render or time.time() - self.last_activity < self.settle:
-            return False
-        mode = self.render_when
-        if mode == "manual":
-            self.to_render.clear()  # fights wait in the app's Clips tab until the user renders them
-            return False
-        if self.game_on and mode != "while_playing":
-            if mode != "between_matches":
-                return False  # after_hunt: wait until Hunt closes
-            # between matches: right after a logged match end (in the menu), every pending fight
-            if self.in_match is not False or time.time() - self.match_ended < 10:
-                return False
-        since = min(self.to_render)
-        self.to_render.clear()
-        cmd = [sys.executable, "-u", "-m", "hunt_companion", "render", *self.a.dirs.base_args(),
-               "--since", since.isoformat(sep=" "), *self.a.shorts_arg]
-        log.info("rendering: render --since %s", since)
-        # while Hunt runs, render at idle priority so it never competes with the game
-        prio = subprocess.IDLE_PRIORITY_CLASS if self.game_on else subprocess.BELOW_NORMAL_PRIORITY_CLASS
-        self.render_thread = threading.Thread(target=self._render, args=(cmd, prio), daemon=True)
-        self.render_thread.start()
-        return True
-
-    def _render(self, cmd: list[str], prio: int):
-        try:
-            p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                 encoding="utf-8", errors="replace", creationflags=prio | subprocess.CREATE_NO_WINDOW)
-            for line in p.stdout:
-                line = line.rstrip()
-                if not line:
-                    continue
-                if line.startswith("@@progress "):
-                    ev = json.loads(line[11:])
-                    if ev["stage"] == "skipped":
-                        log.info("skipped %s: %s", ev["group"], ev["reason"])
-                    elif ev["stage"] == "short":
-                        log.info("Short ready: %s (%s audio)", Path(ev["path"]).name, ev["audio"])
-                    continue
-                log.info("  | %s", line)
-            if p.wait() != 0:
-                log.error("render failed (exit %d)", p.returncode)
-        except Exception:
-            log.exception("render failed")
-
     # ---- poll loop -------------------------------------------------------------------------------
     def run_step(self, step: str, fn, *args):
         """Run one step of the poll loop. An exception is logged (once a minute per step) and the
@@ -896,9 +828,6 @@ class Watcher:
             self.run_step("scan", self.scan)
             self.run_step("OBS saves", self.poll_saves)
             self.run_step("copies", self.poll_copies)
-            if self.run_step("render", self.maybe_render) and self.a.exit_after_render:
-                self.render_thread.join()
-                return
             time.sleep(POLL)
 
 
@@ -908,14 +837,10 @@ def main():
     ap.add_argument("--base", type=Path, help="one folder holding everything (test instances); default: "
                                               "Videos\\Hunt Clips + %%LOCALAPPDATA%%\\HuntCompanion")
     # defaults come from config.json (Settings in the app); these flags override it
-    ap.add_argument("--settle", type=float, default=None, help="seconds without new clips before rendering")
-    ap.add_argument("--render-while-playing", action="store_true", help="don't wait for Hunt to close")
     ap.add_argument("--no-obs", action="store_true",
-                    help="don't use OBS at all (NVIDIA clips only: Shorts keep the original mix)")
+                    help="don't use OBS at all (NVIDIA clips only, with voices)")
     ap.add_argument("--keep-buffer", action="store_true", help="leave the replay buffer on when Hunt closes")
-    ap.add_argument("--shorts-arg", action="append", default=[], help="extra arg for the render command (repeatable)")
     ap.add_argument("--assume-game", action="store_true", help=argparse.SUPPRESS)  # testing without Hunt
-    ap.add_argument("--exit-after-render", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
     a.dirs = appdirs.resolve(a.base)

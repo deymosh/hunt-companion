@@ -111,17 +111,8 @@
     padding: 12px 13px;
   }
 
-  .detail-grid {
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 12px;
-  }
-
   .detail-aside .group-id {
     max-width: 230px;
-  }
-
-  .short-stage {
-    width: min(196px, 100%);
   }
 
   .thumb-wrap {
@@ -158,9 +149,24 @@
   white-space: nowrap;
 }
 
-.chip, .count, .group-id, .clip-time, .field-value, .track-vol, .frame-tag, .stats-meta, .share-pct,
-.chart-y, .match-time, .match-length, .match-stat, .drawer-sub, .job-group, .stat-value, .group-time,
-.detail-time, .num, .tnum {
+.chip,
+.count,
+.group-id,
+.clip-time,
+.track-vol,
+.frame-tag,
+.stats-meta,
+.share-pct,
+.chart-y,
+.match-time,
+.match-length,
+.match-stat,
+.drawer-sub,
+.stat-value,
+.group-time,
+.detail-time,
+.num,
+.tnum {
   font-variant-numeric: tabular-nums;
 }
 
