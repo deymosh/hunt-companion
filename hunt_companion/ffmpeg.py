@@ -9,14 +9,16 @@ import sys
 from pathlib import Path
 
 
-WINGET_FFMPEG = Path(os.environ.get("LOCALAPPDATA", "")) / (
-    "Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.1-full_build/bin")
+WINGET = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
 
-def find_tool(name: str) -> str:
+def find_tool(name: str, packages: Path = WINGET) -> str:
     """Full path of an ffmpeg tool, or the bare name when it isn't installed (checked by require_tools,
-    so importing this module works without ffmpeg)."""
-    p = shutil.which(name) or (WINGET_FFMPEG / f"{name}.exe")
-    return str(p) if Path(p).exists() else name
+    so importing this module works without ffmpeg). winget's folder is looked up too: programs that were
+    already running when it installed ffmpeg don't have it in their PATH."""
+    if p := shutil.which(name):
+        return p
+    found = packages.glob(f"Gyan.FFmpeg_*/ffmpeg-*/bin/{name}.exe")
+    return str(max(found, key=lambda p: p.stat().st_mtime, default=name))
 
 def require_tools() -> None:
     for tool in (FFMPEG, FFPROBE):
