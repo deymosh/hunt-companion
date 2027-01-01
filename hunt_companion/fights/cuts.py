@@ -113,6 +113,8 @@ def keep_segments(g: Group, total: float, deaths: list[tuple[float, float]], pre
     kills = [t for t, k in g.events if k]
     start = max(0.0, min(kills) - pre_roll)
     end = min(total, max(t for t, _ in g.events) + post_roll)
+    for a, b in g.whole:
+        start, end = min(start, a), max(end, min(b, total))
     segs = [(start, end)]
     for d0, d1 in deaths:
         new = []

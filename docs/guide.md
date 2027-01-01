@@ -15,7 +15,7 @@ Open it with the **Hunt Companion** desktop shortcut or **Ctrl+Alt+H**. You can 
 - **Matches** (manual mode): full-match recordings on a timeline. Mark kills and deaths (or fix ones NVIDIA missed), and each marked fight appears in Clips like any other.
 - **Map** (key P): the four maps with your own marks, in five groups, each with its own badge shape and colour: spawns and exits (hunter spawn, extraction wagon and boat), threats (Rotjaw, Hellborn), places (compound names, hunting and watch towers, workbench, armory, cash register, dog kennel, chicken coop, easter egg), supply (firefighter, military, medical, clockmaker's and postal supply, beetle cocoon) and your own clues, fights and notes. Compound names are written on the map as text. Pick a mark on the right, then click the map; click a mark to name it, change its category or delete it, and drag your own marks to move them. Scroll or **+**/**−** to zoom, drag to move around. The eye on each group hides it, Shift+click hides one kind of mark, and the shared layer (marks that come with the app) can be switched off. A map name in Stats > Matches, or the Map button on a match recording, opens that map for that match: new marks are linked to it and its fights are ringed. "ravenhq map" opens huntshowdownravenhq.com's map in your browser. See Map layer below.
 - **Loadouts** (key O): build a loadout from the item list as a requisition slip with its total cost, tag which loadout you used on which night, and see the prices that changed since the last item update. Each fight header has a weapon select ("won with").
-- **Settings** (saved in `%LOCALAPPDATA%\HuntCompanion\config.json`, read by the app and the watcher): removing NVIDIA's copy of each clip, OBS on/off, **Capture** (full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
+- **Settings** (saved in `%LOCALAPPDATA%\HuntCompanion\config.json`, read by the app and the watcher): removing NVIDIA's copy of each clip, OBS on/off, **Capture** (clips from OBS and their key, full-match recording auto/on/off, quality, what to keep after cutting, retention days and GB limit), tray and notification options, and Storage (disk use per folder, clear caches).
 - Press **?** for keyboard shortcuts.
 - The status bar at the bottom shows Hunt, the watcher (start/stop), OBS and NVIDIA Highlights. The H mark in the top bar goes back to Clips. The Log drawer shows the end of the watcher log.
 - **Tray icon**: shows whether the watcher runs (dot: green ok, amber needs attention, red stopped), with Open, Start/Stop watcher, folders and Quit. Closing the window keeps the app in the tray. Settings > App > **Start with Windows** puts the icon there and starts the watcher when you sign in, without opening the window; you can also switch it off in Windows (Settings > Apps > Startup), where it is listed as Hunt Companion. A notification says when a clip you copied is ready, if the window is hidden. Windows 11 puts new tray icons in the overflow (^); drag it to the taskbar to keep it visible. Errors go to `logs\app.log` in the app folder.
@@ -26,7 +26,7 @@ The app is a local server on `127.0.0.1` with the `hunt_companion/ui` folder sho
 
 | Folder | What's in it |
 |---|---|
-| `%USERPROFILE%\Videos\Hunt Clips` | What you browse: `raw\` (NVIDIA clips, `obs\` replays, `matches\` recordings and their marks), and `obs_buffer\` (where OBS writes before the watcher files a replay). |
+| `%USERPROFILE%\Videos\Hunt Clips` | What you browse: `raw\` (clips, `obs\` replays, `matches\` recordings and their marks), and `obs_buffer\` (where OBS writes before the watcher files a replay). |
 | `%LOCALAPPDATA%\HuntCompanion` | The app's own files: `config.json`, `data\` (match archive, records, summaries, items, map images), `work\` (caches), `logs\` (`app.log`, `watcher.log`). |
 
 The Videos folder is wherever Windows has it (another drive or OneDrive included). `--base DIR` on `app`, `watcher` and `clip` puts both parts in one folder instead (test instances); the app passes it on to what it starts. Versions before this layout kept everything in `Hunt Clips`: to keep your settings and archive, stop the watcher and the app and move `config.json`, `data`, `work`, `models`, `training` and the `*.log` files to the new folder (logs into `logs\`).
@@ -51,7 +51,7 @@ lists what each release changed.
 
 ## Match data (Game.log)
 
-Hunt has no API, and since 2024 it no longer writes match stats to `attributes.xml`. `hunt_companion/gamelog.py` reads `Game.log` and `LogBackups\*.log` from the Hunt install folder. It's read-only and safe with anti-cheat. From these logs it gets match start and end, the map, and death screens. Line times in the log are UTC, and the header holds the local start time and the UTC offset. **Kills are not logged**, so NVIDIA Highlights stays the kill trigger, and the summary screen gives each match's kill count (see below). Death screens also include downs where you were revived. Run `python -m hunt_companion matches` to list your matches.
+Hunt has no API, and since 2024 it no longer writes match stats to `attributes.xml`. `hunt_companion/gamelog.py` reads `Game.log` and `LogBackups\*.log` from the Hunt install folder. It's read-only and safe with anti-cheat. From these logs it gets match start and end, the map, and death screens. Line times in the log are UTC, and the header holds the local start time and the UTC offset. **Kills are not logged**, so NVIDIA Highlights stays the kill trigger, and the summary screen gives each match's kill count (see below). The death screen also opens when you look back at your own body, so the watcher tells a death by the line Hunt writes next to it. Run `python -m hunt_companion matches` to list your matches.
 
 Each match also gets the server **region**, the **squad** size (players in your party in the menu when the match started; 1 = solo) and the **lobby** size (most players seen in the session). Only logs from build 58 on have these lines, so older matches show none. No player names are ever stored.
 
@@ -75,7 +75,7 @@ It reads the summary page (the first tab). Measured at 900p to 4K on 16:9 screen
 ## Overlay (off by default)
 
 Two switches in Settings > In game:
-- **Kill counter**: this match's kills as oxblood tally marks and your deaths, with the session (since Hunt started) below. It sits in the top-right corner of Hunt, under NVIDIA's FPS numbers, from match start until you leave the summary. Kills and deaths come from your NVIDIA clips as they're saved, a few seconds after the moment. NVIDIA sometimes doesn't save a clip, so once the summary is read its "hunters killed" replaces the match's kill count, and the session total follows.
+- **Kill counter**: this match's kills as oxblood tally marks and your deaths, with the session (since Hunt started) below. It sits in the top-right corner of Hunt, under NVIDIA's FPS numbers, from match start until you leave the summary. Kills and deaths come from your clips as they're saved, a few seconds after the moment. NVIDIA sometimes doesn't save a clip, so once the summary is read its "hunters killed" replaces the match's kill count, and the session total follows.
 - **Status notes**: a short note when a match starts, a clip is saved, a recording starts or stops, and when the summary is read. Each fades out after a few seconds.
 
 Both never take a click or the focus, they're left out of screen recordings (NVIDIA's clips don't show them), and they're windows of their own: nothing is drawn into the game. They show in every window mode of Hunt but **Fullscreen**, which covers every other window: pick Fullscreen borderless (or Borderless, or Windowed) in Hunt's video settings. Settings > In game says so when Hunt is set to Fullscreen.
@@ -107,9 +107,20 @@ Setup creates its own **HuntCompanion** profile and scene collection and leaves 
    - **Application Audio Capture** "Discord Audio": `[Discord.exe]`, **track 2 only**.
    - **Audio Input Capture** "Mic": default device, **track 3 only**.
 
+## Clips without NVIDIA Highlights
+
+With an AMD or Intel card, or with Highlights off, turn on Settings > Capture > **Save clips with OBS**. The watcher then makes the clips from OBS's replay buffer, which holds the last 45 seconds:
+
+- **Deaths** save themselves, a few seconds after the death screen opens. Going back to your own body while you spectate doesn't make a clip. Going down counts as a death even when a teammate picks you up, as it does in NVIDIA's clips.
+- **Kills** need a key, because nothing in Hunt's log says you got one. Press **F8** within 45 seconds of the kill. The watcher takes the key from Hunt only during a match and only with this on; outside a match the same key reads the summary. Change it with **Keep the last 45 seconds**.
+
+They show up in Clips like any other fight, with Tracks and Copy clip. A kept kill is copied whole, because the app doesn't know which second it happened. Each clip takes about 75 MB at balanced quality. While this is on, *auto* doesn't record whole matches; with Highlights on, NVIDIA's clips are used and this does nothing.
+
+It's off by default until its cost in a match is measured. After each match the watcher log says how many frames OBS drew late or dropped.
+
 ## Manual mode (full-match recording)
 
-Without NVIDIA Highlights (AMD/Intel GPU, or Highlights off) there's nothing to trigger clips, so the watcher records whole matches with OBS instead: it starts recording when Game.log logs a match start and stops at the match end. Settings > Capture > Record matches: **auto** (only when Highlights isn't available, the default), **on** (always, e.g. to add marks NVIDIA missed), or **off**.
+Without NVIDIA Highlights (AMD/Intel GPU, or Highlights off) and with **Save clips with OBS** off, nothing makes clips, so the watcher records whole matches with OBS instead: it starts recording when Game.log logs a match start and stops at the match end. Settings > Capture > Record matches: **auto** (only when nothing else makes clips, the default), **on** (always, e.g. to add marks NVIDIA missed), or **off**.
 
 - Recordings go to `raw\matches\<match id>.rec.mkv` (tracks 1 game, 2 Discord, 3 mic) with a `.rec.json` beside them. Marks are saved in `<id>.marks.json`.
 - In the **Matches** tab, mark kills and deaths on the timeline. Marked fights join the Clips tab. A mark within 3 s of an NVIDIA event of the same kind counts as the same event.

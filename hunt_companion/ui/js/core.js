@@ -49,7 +49,7 @@ const state = {
   config: null,
   configDraft: null,
   configSaved: "saved",
-  hotkeyCapture: false,
+  hotkeyCapture: null, // the setting path of the key being picked
   configChoices: {},
   disk: null,
   confirmFn: null,

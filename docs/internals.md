@@ -63,7 +63,14 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
 - **Death screens are a timing marker, never a death count.** The death UI also opens for
   downs that get revived, and again when you switch from spectating a teammate back to
   your own body (one DeSalle match: 4 death-UI openings, 2 real deaths). K/D comes from
-  the NVIDIA clips.
+  the clips.
+- **Which opening is a death** (`gamelog.DeathWatch`). `CUIOnlineManager::Client_OnCombatLogReceived`, the
+  server's account of your death, is logged 0 to 1 s from the screen it opens. On 167 matches with
+  NVIDIA clips (292 openings, 197 deaths), it came with 196 deaths and with none of the 95
+  other openings. The match's first opening was always a death, so it counts without the line: with
+  both rules all 197 are found. Being picked up afterwards doesn't change it: NVIDIA clips that down
+  as a death too. The line alone isn't enough, since up to 241 came in one match. Logs of game
+  builds before December 2026 don't have it, so the watcher uses it live and the archive doesn't.
 - Every match ends with `Client_OnDisconnect(... reasonType='X')`. `Unknown` means an error
   (e.g. an EAC auth failure 3 s after load), and so does a match under 1 min with no death
   screen: both are `aborted` (listed, not counted). A match under 3 min is `short`; one with
@@ -152,12 +159,28 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   NVIDIA ~13 Mbps VFR vs OBS ~26 Mbps CQP 23, 34–39 dB PSNR between aligned frames during
   motion, detail ratio 0.95–1.08, so OBS video brings no visible gain. Stripped video
   cannot be restored: turn on `watcher.keep_obs_video` before relying on it.
+- **Our own clips** (`capture.moments`, off by default), only while Highlights isn't making clips, because
+  each death would be there twice. A death is saved 5 s after it, so it ends like an NVIDIA clip
+  (`EVENT_AFTER_END`); the keep key saves at once and is named 5 s back. `make_clip` turns the replay into
+  the two files every NVIDIA clip has: the picture, copied, with one mixed sound in `raw\`, and the three
+  tracks in `raw\obs\`. Names follow NVIDIA's pattern with `Kill (OBS)` or `Death (OBS)` as the event, so the
+  rest of the app needs no second path. It encodes only the sound: 0.6 s for a 25 s clip.
+  - The mix is game and Discord without the mic at x4.5, which is what NVIDIA's clips hold. The limiter looks
+    5 ms ahead; without `latency=true` the mix lagged the tracks by that much and the level match
+    (`align.mix_gain`) read 1.0 instead of 4.49.
+  - Picture and tracks come from one file and both start at 0 (five replays), so nothing is aligned.
+  - OBS saves one replay at a time and only names the last one, so a second moment during a save shares
+    its replay. When Hunt closes, a death still waiting is saved before the buffer stops.
+  - The kill's second isn't known in a kept clip, so the copy keeps all of it (`Group.whole`) and only the
+    death screen is cut.
+- **What OBS cost** goes to the watcher log at each match end, from OBS's `GetStats`: frames drawn late (the
+  GPU had no time left for OBS) and frames the encoder dropped. It says nothing about Hunt's own frame rate.
 - The obs-websocket password stays in OBS's own config, and the watcher reads it from there.
 - **Encoders:** `gpu_vendor()` reads `Win32_VideoController`, and `sync_encoder()` writes
   `recordEncoder.json` and `[AdvOut] RecEncoder` (NVENC / AMF / QuickSync / x264) only when
   they change and only while OBS is closed. AMD and Intel are untested on
   real hardware.
-- **Manual mode** (`capture/recordings.py`): without Highlights (`capture.record_matches`
+- **Manual mode** (`capture/recordings.py`): without Highlights and without our own clips (`capture.record_matches`
   auto/on/off), the watcher records whole matches between Game.log start and end. Marks set
   in the Matches tab become pseudo clips (index ≥ `MARK_IDX` 1000). A mark within 3 s of a
   same-kind NVIDIA event is the same event. Trimming keeps ±30 s around each fight (stream
@@ -216,8 +239,9 @@ screen carries them), so the summary page is read from a screenshot.
   screen of a match whose kills, XP and Hunt Dollars are already saved (`summary.complete`)
   starts no read and no prompt: a read merges into the saved values, and a half-drawn page
   could overwrite a good one. The hotkey still reads it on request.
-- **Hotkey.** `RegisterHotKey` takes the key from every program, so the watcher holds it only
-  while Hunt runs and no match is being played: in a match the key stays Hunt's. F8 has no
+- **Hotkey.** `RegisterHotKey` takes the key from every program, so the watcher holds the summary key only
+  while Hunt runs and no match is being played. In a match it holds the keep key instead, and only with
+  `capture.moments` on; otherwise every key stays Hunt's. Both can be the same key. F8 has no
   default in Hunt that we know of (Hunt's own bindings are in its encrypted paks; the user
   profile only lists changes), and NVIDIA's shortcuts all use Alt (Alt+F1 screenshot, Alt+F10
   replay, Alt+Z overlay). Steam's screenshot key is F12.
@@ -293,7 +317,7 @@ screen carries them), so the summary page is read from a screenshot.
   counter starts 96 px down (scaled with the screen height), right-aligned, and the notes go
   under it. The counter has no box: its window's background is a see-through colour key, so
   only the tally marks and words cover the game, each with a dark rim for snow and sky.
-- **Counter.** A new NVIDIA clip during the match (or up to 30 s after its end) is a death when
+- **Counter.** Our own clips say what they are (a death counts when it happens, a kill on the key). A new NVIDIA clip during the match (or up to 30 s after its end) is a death when
   it claims a death screen that opened within `DEATH_CLIP_WINDOW` of its name time
   (`gamelog.claim_death_screen`), else a kill. A claimed screen is used up, so a trade counts
   one death and one kill, and a clip whose name reads as a kill stays a kill. The session is

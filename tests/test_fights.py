@@ -4,13 +4,15 @@ and how small a shared clip gets.
 Importing the package needs no ffmpeg. No audio files are opened and nothing is played: every
 signal here is generated with numpy.
 """
+import fnmatch
+from datetime import datetime, timedelta
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from hunt_companion import fights as hs
-from hunt_companion.fights import clips, export
-
-import fnmatch
+from hunt_companion.fights import align, clips, cuts, export, merge
 
 
 KILL_NAME = "Hunt  Showdown 2026.12.08 - 21.22.53.36.Has matado a un cazador.DVR.mp4"
@@ -109,9 +111,6 @@ def test_mix_gain_is_clamped():
 def test_build_timeline_closes_a_gap_between_clips(monkeypatch):
     """A clip that starts after the previous one ends is appended straight after it (ffmpeg trims
     from 0), so offsets, pieces and events use the clamped position, not the gapped one."""
-    from datetime import datetime, timedelta
-    from pathlib import Path
-    from hunt_companion.fights import merge
 
     t0 = datetime(2026, 12, 8, 21, 22, 53)
     a = hs.Clip(Path("a.mp4"), t0, 1, True, dur=20.0)
@@ -144,3 +143,38 @@ def test_find_fight_measures_only_its_own_clips(tmp_path, monkeypatch):
     assert measured == [KILL_NAME]
     assert [(c.idx, c.kill, c.dur, c.obs is not None) for c in g.clips] == [(36, True, 25.0, True)]
     assert clips.find_fight(tmp_path, "2026-12-08_212253_death", []) is None
+
+
+def test_our_own_clip_names_read_like_nvidias():
+    t = datetime(2026, 12, 8, 21, 22, 53)
+    kill, death = (hs.clip_from_name(Path(hs.obs_clip_name(t, 3, k))) for k in (True, False))
+    assert (kill.time, kill.idx, kill.kill, kill.own, kill.kept) == (t, 3, True, True, True)
+    assert (death.time, death.idx, death.kill, death.own, death.kept) == (t, 3, False, True, False)
+    assert not hs.clip_from_name(Path(KILL_NAME)).own
+
+
+def test_a_kept_clip_is_shown_whole():
+    """The keep key doesn't say when the kill was, so nothing before the last event is cut away."""
+    t = datetime(2026, 12, 8, 21, 22, 53)
+    g = hs.Group([hs.Clip(Path(hs.obs_clip_name(t, 1, True)), t, 1, True, dur=45.0, own=True)])
+    merge.build_timeline(g)
+    assert g.whole == [(0.0, 45.0)]
+    assert g.events == [(40.0, False)]  # no kill time to protect from the death-screen cut
+    g.events = [(40.0, True)]
+    assert cuts.keep_segments(g, 44.8, [(30.0, 33.0)]) == [(0.0, 30.0), (33.0, 44.8)]
+
+
+def test_the_tracks_of_our_own_clip_start_with_its_picture(monkeypatch):
+    monkeypatch.setattr(align, "audio_mono", lambda p, sr, track=None: np.ones(sr * 45))
+    c = hs.Clip(Path("a.mp4"), datetime(2026, 12, 8), 1, True, dur=45.0, obs=Path("a.obs.mkv"), own=True)
+    off, corr, cover, _ = hs.obs_offset(c)
+    assert (off, corr, cover) == (0.0, 1.0, 1.0)
+
+
+def test_game_log_does_not_relabel_our_own_clips():
+    from hunt_companion.gamelog import Match
+    t = datetime(2026, 12, 8, 21, 22, 53)
+    m = Match(t - timedelta(minutes=9), "creek", t + timedelta(minutes=9), [t])
+    own = [hs.clip_from_name(Path(hs.obs_clip_name(t, 1, k))) for k in (True, False)]
+    hs.mark_deaths(own, [m])
+    assert [c.kill for c in own] == [True, False]

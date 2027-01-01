@@ -1,4 +1,4 @@
-"""Clips and fights: NVIDIA highlight names, full-match recordings with manual marks, and grouping."""
+"""Clips and fights: clip names (NVIDIA's highlights and our own), full-match recordings with manual marks, and grouping."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,10 @@ from hunt_companion.ffmpeg import probe_duration
 
 NAME_RE = re.compile(r"(\d{4})\.(\d{2})\.(\d{2}) - (\d{2})\.(\d{2})\.(\d{2})\.(\d+)\.(.+?)\.DVR\.mp4$", re.I)
 
-EVENT_AFTER_END = 5.0     # NVIDIA highlight: event happens ~5s before clip end
+EVENT_AFTER_END = 5.0     # NVIDIA highlight: event happens ~5s before clip end; ours are saved to match
+
+# Clips the watcher saves from OBS's replay buffer are named like NVIDIA's, with these event texts
+OBS_EVENTS = {True: "Kill (OBS)", False: "Death (OBS)"}
 
 OVERLAP_GAP = 24.0        # clips closer than this (s) show the same fight
 
@@ -63,6 +66,12 @@ class Clip:
     obs: Path | None = None  # OBS multi-track replay of the same moment, if the watcher saved one
     rec: Recording | None = None  # set for a manual mark: the recording it was set on ...
     rec_t: float = 0.0            # ... and where (s on the recording's timeline)
+    own: bool = False             # saved from OBS's replay buffer: its tracks start with its picture
+
+    @property
+    def kept(self) -> bool:
+        """Saved with the keep key, so the kill is anywhere in it, not EVENT_AFTER_END before its end."""
+        return self.own and self.kill
 
     @property
     def is_mark(self) -> bool:
@@ -74,6 +83,7 @@ class Group:
     offsets: list[float] = field(default_factory=list)  # start of each clip on the merged timeline
     pieces: list[tuple[Path, float, float]] = field(default_factory=list)  # (file, in, out)
     events: list[tuple[float, bool]] = field(default_factory=list)  # (merged time, is_kill)
+    whole: list[tuple[float, float]] = field(default_factory=list)  # merged spans with no known event time (Clip.kept)
     rec: Recording | None = None   # set when the fight is cut from a full-match recording
     wall0: datetime | None = None  # wall-clock time of merged t=0 (recording groups)
     fixed_name: str | None = None  # frozen before unusable marks are dropped, so the shared clip keeps its name
@@ -93,13 +103,18 @@ def name_is_kill(event: str) -> bool:
     e = event.lower()
     return "matado" in e or "kill" in e
 
+def obs_clip_name(t: datetime, idx: int, kill: bool) -> str:
+    """File name for a clip of our own whose event was at t."""
+    return f"Hunt Showdown {t:%Y.%m.%d - %H.%M.%S}.{idx:02d}.{OBS_EVENTS[kill]}.DVR.mp4"
+
 def clip_from_name(p: Path) -> Clip | None:
-    """An NVIDIA clip from its file name (time, clip number, kill from the name), else None."""
+    """A clip from its file name (time, clip number, kill from the name), else None."""
     m = NAME_RE.search(p.name)
     if not m:
         return None
     y, mo, d, h, mi, s, idx, ev = m.groups()
-    return Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx), name_is_kill(ev))
+    return Clip(p, datetime(int(y), int(mo), int(d), int(h), int(mi), int(s)), int(idx), name_is_kill(ev),
+                own=ev in OBS_EVENTS.values())
 
 def name_says_kill(p: Path) -> bool:
     """The clip's file name reads as a kill (name_is_kill), a hint for trades in mark_deaths."""
@@ -109,8 +124,9 @@ def name_says_kill(p: Path) -> bool:
 def mark_deaths(clips: list[Clip], matches: list) -> None:
     """Set kill/death from Game.log's death screens wherever a finished match covers the clip, so it
     doesn't depend on the language of the clip name (gamelog.death_clips). The name only breaks a
-    trade, when one death screen has several clips near it."""
-    nv = [c for c in clips if not c.is_mark]
+    trade, when one death screen has several clips near it. Our own clips were named by what saved them,
+    so they stay as they are."""
+    nv = [c for c in clips if not c.is_mark and not c.own]
     hint = [name_says_kill(c.path) for c in nv]
     for c, death in zip(nv, gamelog.death_clips([(c.time, c.idx) for c in nv], matches, hint)):
         if death is not None:

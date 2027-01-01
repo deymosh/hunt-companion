@@ -448,7 +448,7 @@ function statsSourcesHtml(model) {
     chip("Game.log", c.gamelog_matches, sinceText(c.gamelog_since),
       "Map, length and whether you extracted or died, for every match the game logged") +
     chip("Clips", c.clip_matches, clipsSpan(c),
-      "Kills and deaths from NVIDIA highlight clips, since clip capture began") +
+      "Kills and deaths from your clips, since clip capture began") +
     chip("Summary screens", c.summary_matches, sinceText(c.summary_since),
       "XP, Hunt Dollars, bounty, monsters, Blood Bonds, event points and Judgment Marks read from the screen after each match") +
     "</div>"
@@ -1174,7 +1174,7 @@ function statsPageHtml(model) {
   const note =
     model.note && String(model.note).trim()
       ? String(model.note).trim()
-      : "Kills and deaths are counted from NVIDIA clips, so older matches may show no clip data.";
+      : "Kills and deaths are counted from your clips, so older matches may show no clip data.";
   const mapSub = model.maps.length
     ? model.maps.length + " " + plural(model.maps.length, "map") + " on record"
     : "no map data yet";

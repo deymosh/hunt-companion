@@ -229,7 +229,7 @@ class App:
                           "end": m.end.isoformat() if m.end else None, "kind": m.kind} if m else None,
                 "recordings": rec_ids,
                 "clips": [self.mark_json(c) if c.is_mark else {
-                    "idx": c.idx, "name": c.path.name, "time": c.time.isoformat(), "kill": c.kill,
+                    "idx": c.idx, "name": c.path.name, "time": c.time.isoformat(), "kill": c.kill, "own": c.own,
                     "raw_url": f"/media/raw/{q(c.path.name)}",
                     "poster_url": f"/media/poster/{q(c.path.stem)}.jpg",
                     # audio-only replays (video dropped by the watcher) are ~3 MB, full ones ~150 MB
@@ -293,7 +293,7 @@ class App:
                 t = rec.rec_time(a)
                 if 0 <= t <= end and not any(abs(t - s["t"]) < 5 for s in sugg):
                     sugg.append({"t": round(t, 2), "until": round(rec.rec_time(b), 2), "kind": "death"})
-        # NVIDIA events inside this recording (already events; shown so you don't mark them twice)
+        # clips inside this recording (already events; shown so you don't mark them twice)
         nv = [{"t": round(rec.rec_time(c.time), 2), "kind": "kill" if c.kill else "death", "idx": c.idx}
               for c in self.clips() if not c.rec and 0 <= rec.rec_time(c.time) <= end]
         groups = []
@@ -467,7 +467,7 @@ class App:
                 "mode_kd": stats.clip_window_kd(stats.by_mode(out), first_clip),
                 "records": stats.records(out),
                 "steam_minutes": self.steam_minutes.get(),
-                "note": "Kills come from the summary screen when it was read, else from your NVIDIA clips; "
+                "note": "Kills come from the summary screen when it was read, else from your clips; "
                         "deaths come from the clips. Failed joins and the shooting range are listed but not counted."}
 
     # ---- generated media (cached) -------------------------------------------------------------
@@ -1003,7 +1003,7 @@ class App:
             state, tip = "off", "Hunt Companion - watcher stopped (no capture)"
         elif st["hunt_running"] and not st["obs"]["replay_active"] and self.cfg["watcher"]["use_obs"]:
             state, tip = "warn", "Hunt Companion - Hunt running, OBS replay buffer off"
-        elif st["nvidia"].get("highlights_enabled") is False:
+        elif st["nvidia"].get("highlights_enabled") is False and not self.cfg["capture"]["moments"]:
             state, tip = "warn", "Hunt Companion - NVIDIA Highlights is off"
         else:
             state = "ok"

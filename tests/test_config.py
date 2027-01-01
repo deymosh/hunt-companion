@@ -88,3 +88,14 @@ def test_save_merges_with_the_existing_file(tmp_path):
 
 def test_path_uses_the_given_base(tmp_path):
     assert config.path(tmp_path) == tmp_path / "config.json"
+
+
+def test_the_keep_key_is_checked_like_the_summary_key():
+    cap = config.validate({"capture": {"keep_key": "ctrl+f9", "moments": "yes"}})["capture"]
+    assert (cap["keep_key"], cap["moments"]) == ("Ctrl+F9", True)
+    assert config.validate({"capture": {"keep_key": "K"}})["capture"]["keep_key"] == "F8"  # would eat every K
+    assert config.validate({"capture": {"keep_key": ""}})["capture"]["keep_key"] == ""
+
+
+def test_moments_is_off_by_default():
+    assert config.DEFAULTS["capture"]["moments"] is False

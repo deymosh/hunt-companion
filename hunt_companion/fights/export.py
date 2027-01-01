@@ -77,7 +77,7 @@ def export(g: Group, out: Path, work: Path, matches: list, recordings: list) -> 
     if g.rec:  # one file, the game track built in: no replay to align
         clean = render_rec_merged(g, merged)
     else:
-        wavs = {c.path: work / f"game_{c.idx}.wav" for c in g.clips}
+        wavs = {c.path: work / f"game_{i}.wav" for i, c in enumerate(g.clips)}
         bad = next((why for c in g.clips if (why := obs_game_track(c, wavs[c.path]) if c.obs else "no OBS replay")), None)
         if bad:
             print(f"  original sound: {bad}")
@@ -86,7 +86,7 @@ def export(g: Group, out: Path, work: Path, matches: list, recordings: list) -> 
     stats = frame_stats(merged)
     # Confirm deaths on the real events first: the kill guard must not protect a death screen.
     deaths, _ = confirm_deaths(g, death_runs(stats), matches)
-    if not any(k for _, k in g.events):  # only a death: the clip is about that
+    if not any(k for _, k in g.events):  # only a death, or a kill at an unknown time: the clip is about that
         g.events = [(t, True) for t, _ in g.events]
     segs = trim_black_tail(keep_segments(g, probe_duration(merged), deaths), stats)
     if sum(b - a for a, b in segs) < MIN_LENGTH:

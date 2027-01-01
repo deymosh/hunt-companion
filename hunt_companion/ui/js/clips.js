@@ -317,7 +317,7 @@ function emptyStateHtml(variant) {
     '<div class="empty-state">' +
     '<div class="empty-icon" aria-hidden="true"><span class="empty-dot"></span></div>' +
     "<h2>No fights yet</h2>" +
-    "<p>Start the watcher, then play Hunt: Showdown. New kill highlights appear here without any manual step.</p>" +
+    "<p>Start the watcher, then play Hunt: Showdown. Your fights appear here as they are saved.</p>" +
     '<div class="empty-actions">' +
     (watcherRunning
       ? ""
@@ -520,7 +520,7 @@ function buildSource(group) {
     '<div class="mode-switch" role="group" aria-label="Preview mode">' +
     '<button type="button" class="mode-btn" data-action="source-mode" data-mode="nvidia" aria-pressed="' +
     (tracksMode ? "false" : "true") +
-    '">' + (clip.mark ? "Recording" : "NVIDIA clip") + "</button>" +
+    '">' + (clip.mark ? "Recording" : clip.own ? "OBS clip" : "NVIDIA clip") + "</button>" +
     (clip.obs
       ? '<button type="button" class="mode-btn" data-action="source-mode" data-mode="tracks" aria-pressed="' +
         (tracksMode ? "true" : "false") +
@@ -531,14 +531,14 @@ function buildSource(group) {
     "</div>";
 
   const tag = tracksMode
-    ? (clip.obs.audio_only ? "NVIDIA picture · OBS " : "OBS replay · ") +
+    ? (clip.own ? "OBS clip · " : clip.obs.audio_only ? "NVIDIA picture · OBS " : "OBS replay · ") +
       tracks.length +
       " " +
       plural(tracks.length, "track") +
       " · video muted"
     : clip.mark
       ? "Match recording · game track"
-      : "NVIDIA clip · mixed audio";
+      : (clip.own ? "OBS" : "NVIDIA") + " clip · mixed audio";
 
   const tracksHtml = tracksMode
     ? '<div class="track-mixer" aria-label="Audio tracks">' +

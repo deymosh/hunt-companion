@@ -5,8 +5,9 @@ For every new clip in %LOCALAPPDATA%\\Temp\\Highlights\\Hunt  Showdown:
      moment is captured with separate tracks: 1 = Hunt only, 2 = Discord, 3 = mic
   2. copy the NVIDIA clip to Hunt Clips\\raw, move the OBS replay to raw\\obs\\<clip stem>.obs.mkv
 
-Without Highlights it records whole matches instead (capture.record_matches), and after each match
-it reads the summary screen.
+Without Highlights it makes clips of its own from the replay buffer (capture.moments: every death, and
+the last 45 s on a key), or records whole matches (capture.record_matches). After each match it reads
+the summary screen.
 
 While Hunt (HuntGame.exe) is running, OBS is started (minimised to tray) with the replay buffer on;
 the buffer is stopped when Hunt exits. Logs go to %LOCALAPPDATA%\\HuntCompanion\\logs\\watcher.log.
@@ -22,6 +23,7 @@ import json
 import logging
 import logging.handlers
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -30,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from hunt_companion import config
@@ -38,8 +40,8 @@ from hunt_companion.paths import ROOT
 from hunt_companion import appdirs, gamelog, processes, summary
 from hunt_companion.capture import hotkey, ocr, screenshot
 from hunt_companion.capture import obs as oc
-from hunt_companion.fights import FFMPEG, NAME_RE, NOWIN
-from hunt_companion.fights.clips import name_is_kill
+from hunt_companion.fights import FFMPEG, NAME_RE, NOWIN, audio_streams, obs_clip_name
+from hunt_companion.fights.clips import EVENT_AFTER_END, name_is_kill
 
 NV_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp" / "Highlights" / "Hunt  Showdown"
 NV_MCP = "http://127.0.0.1:13508/mcp"
@@ -49,6 +51,11 @@ ERROR_LOG_EVERY = 60.0 # s: a poll step that keeps failing logs once a minute, n
 STABLE = 3.0           # NVIDIA file must keep the same size this long before it is copied
 SHARE_WINDOW = 3.0     # clips detected this close together share one OBS replay (e.g. kill + death)
 SAVE_TIMEOUT = 30.0
+MOMENT_LATE = 15.0     # s: a death read this late from Game.log is no longer worth a replay (PC was asleep)
+CLOSE_WAIT = 8.0       # s to let a running save finish before the buffer stops with Hunt
+# Our clips get the sound NVIDIA's have: game and Discord in one track without the mic, at the level
+# NVIDIA records them (x4.3-4.7 louder than OBS, see fights.align.mix_gain).
+MIX_GAIN = 4.5
 REC_TAIL = 8.0         # s a match recording keeps running after Game.log's match end
 # The summary page animates in for more than 12 s after an extraction (docs/internals.md), so in
 # auto mode the watcher looks at it once a second, in memory, until it is drawn, and reads that
@@ -81,9 +88,55 @@ def strip_video(p: Path) -> None:
         log.warning("  could not drop the OBS video (kept the full replay): %s", e)
 
 
+def hard_link(src: Path, dst: Path) -> None:
+    """A second name for one file, or a copy on a drive that has no hard links."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def make_clip(replay: Path, clip: Path, tracks: Path) -> None:
+    """A clip of our own from an OBS replay: the picture with one mixed sound (`clip`, like NVIDIA's), and
+    the separate tracks beside it (`tracks`). latency=true takes back the limiter's 5 ms look-ahead, so the
+    mix lines up with the tracks to the sample and its level can be read from them. The picture is copied, not encoded. The clip appears last
+    and complete, so the app never lists half of one."""
+    n = audio_streams(replay)
+    if not n:
+        raise RuntimeError("the replay has no sound")
+    heard = min(n, 2)  # game and Discord
+    mix = "".join(f"[0:a:{i}]" for i in range(heard)) + (f"amix=inputs={heard}:normalize=0," if heard > 1 else "")
+    tmp_clip, tmp_tracks = clip.with_suffix(".tmp.mp4"), tracks.with_suffix(".tmp.mkv")
+    try:
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(replay), "-filter_complex",
+                            f"{mix}volume={MIX_GAIN},alimiter=limit=0.95:level=false:latency=true[m]",
+                            "-map", "0:v:0", "-map", "[m]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                            "-movflags", "+faststart", str(tmp_clip),
+                            "-map", "0:a", "-c", "copy", str(tmp_tracks)],
+                           capture_output=True, text=True, creationflags=NOWIN, timeout=120)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip()[-200:] or f"ffmpeg exit {r.returncode}")
+        os.replace(tmp_tracks, tracks)
+        os.replace(tmp_clip, clip)
+    finally:
+        tmp_clip.unlink(missing_ok=True)
+        tmp_tracks.unlink(missing_ok=True)
+
+
 def single_instance() -> bool:
     ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\hunt-companion-watcher")
     return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+def obs_cost(a: dict, b: dict) -> str:
+    """What OBS did between two GetStats answers, as text. OBS restarting resets its counters."""
+    def diff(key: str) -> int:
+        return max(int(b.get(key) or 0) - int(a.get(key) or 0), 0)
+    drawn, sent = diff("renderTotalFrames"), diff("outputTotalFrames")
+    share = lambda n, total: f"{n} of {total} ({n / total:.2%})" if total else "no frames"
+    return (f"drawn late {share(diff('renderSkippedFrames'), drawn)}, dropped by the encoder "
+            f"{share(diff('outputSkippedFrames'), sent)}, {b.get('averageFrameRenderTime') or 0:.1f} ms a frame, "
+            f"{b.get('cpuUsage') or 0:.1f} % CPU")
 
 
 class NvidiaMCP:
@@ -199,6 +252,7 @@ class Save:
     requested: float
     prev: str | None
     stems: list[str] = field(default_factory=list)
+    own: bool = False  # clips of our own (stems name them), not the sound for an NVIDIA clip
     path: Path | None = None
     size: int = -1
     since: float = 0.0
@@ -230,7 +284,11 @@ class Watcher:
         self.watch: dict | None = None      # the summary page being watched until it is drawn
         self.hk: hotkey.Hotkey | None = None
         self.hk_failed: str | None = None    # hotkey another program owns (warned once)
-        self.key_pressed = threading.Event()
+        self.hk_use = "summary"              # what the held key does: "summary" or "keep"
+        self.keys: queue.SimpleQueue[str] = queue.SimpleQueue()  # presses, as the use the key had then
+        self.deaths_due: list[datetime] = []  # deaths whose clip is saved once EVENT_AFTER_END has passed
+        self.own_idx = 0
+        self.obs_stats: dict | None = None   # OBS's frame counters at match start
         self.summary_busy = False
         self.overlay: subprocess.Popen | None = None
         self.kd = {"kills": 0, "deaths": 0, "session_kills": 0, "session_deaths": 0}
@@ -284,9 +342,14 @@ class Watcher:
 
     @property
     def record_matches(self) -> bool:
-        """Record whole matches (manual mode)? auto = only when NVIDIA Highlights can't make clips."""
+        """Record whole matches (manual mode)? auto = only when nothing else makes clips."""
         mode = self.cap["record_matches"]
-        return mode == "on" or (mode == "auto" and self.highlights_ok is False)
+        return mode == "on" or (mode == "auto" and self.highlights_ok is False and not self.moments)
+
+    @property
+    def moments(self) -> bool:
+        """Make clips of our own from the replay buffer? Never next to NVIDIA's: each death would be there twice."""
+        return self.cap["moments"] and not self.no_obs and self.highlights_ok is False
 
     def game_started(self):
         log.info("Hunt is running")
@@ -296,7 +359,9 @@ class Watcher:
         # no NVIDIA app (AMD/Intel GPU) or Highlights off -> clips can't come from NVIDIA
         self.highlights_ok = bool(st and st.get("highlightsEnabled", True))
         if st and not st.get("highlightsEnabled", True):
-            log.warning("NVIDIA Highlights is OFF in the NVIDIA app - no clips will be made")
+            log.warning("NVIDIA Highlights is OFF in the NVIDIA app - no clips from NVIDIA")
+        if self.moments:
+            log.info("clips from OBS's replay buffer: every death, kills with %s", self.cap["keep_key"] or "no key set")
         if self.record_matches:
             log.info("full-match recording is on (%s, %s quality): mark kills in the app's match timeline",
                      self.cap["record_matches"], self.cap["quality"])
@@ -364,6 +429,7 @@ class Watcher:
         self.in_match = None
         self.archive_matches()
         self.stop_recording("Hunt closed")
+        self.finish_moments()
         if self.no_obs or self.keep_buffer:
             return
         cl = self.client()
@@ -421,6 +487,11 @@ class Watcher:
                 continue
             if now - s.since < 1.0:
                 continue
+            if s.own:
+                self.saves.remove(s)
+                # a thread: ffmpeg takes about a second, and Game.log and the keys are read meanwhile
+                threading.Thread(target=self._store_own, args=(s.path, s.stems), daemon=True).start()
+                continue
             first = self.store_obs(s.path, s.stems[0], link=False)
             if not self.cfg["keep_obs_video"]:
                 strip_video(first)  # before linking, so every linked name gets the small file
@@ -435,14 +506,102 @@ class Watcher:
             log.info("  OBS replay already stored: %s", dst.name)
             return dst
         if link:
-            try:
-                os.link(src, dst)
-            except OSError:
-                shutil.copy2(src, dst)
+            hard_link(src, dst)
         else:
             shutil.move(str(src), dst)
         log.info("  OBS replay -> raw\\obs\\%s", dst.name)
         return dst
+
+    # ---- our own clips (capture.moments) --------------------------------------------------------
+    def save_moment(self, t: datetime, kill: bool) -> bool:
+        """Save the replay buffer as a clip whose event was at t. False when OBS can't."""
+        self.own_idx += 1
+        stem = Path(obs_clip_name(t, self.own_idx, kill)).stem
+        for s in self.saves:  # OBS saves one replay at a time and only tells us the last one
+            if s.own:
+                s.stems.append(stem)
+                return True
+        cl = self.client()
+        try:
+            if not cl or not cl.send("GetReplayBufferStatus", raw=True).get("outputActive"):
+                log.warning("  OBS replay buffer not running - no clip")
+                return False
+            try:
+                prev = cl.send("GetLastReplayBufferReplay", raw=True).get("savedReplayPath")
+            except Exception:
+                prev = None
+            cl.send("SaveReplayBuffer", raw=True)
+        except Exception as e:
+            log.error("  OBS save failed: %s", e)
+            return False
+        self.saves.append(Save(time.time(), prev, [stem], own=True))
+        log.info("  OBS SaveReplayBuffer sent")
+        return True
+
+    def _store_own(self, replay: Path, stems: list[str]):
+        first = self.raw / f"{stems[0]}.mp4"
+        tracks = self.obs_dir / f"{stems[0]}.obs.mkv"
+        try:
+            make_clip(replay, first, tracks)
+            for stem in stems[1:]:  # two moments in one replay: a name each, one copy on disk
+                hard_link(tracks, self.obs_dir / f"{stem}.obs.mkv")
+                hard_link(first, self.raw / f"{stem}.mp4")
+            if self.cfg["keep_obs_video"]:
+                shutil.move(replay, tracks)
+            else:
+                replay.unlink()
+        except Exception as e:  # the replay stays in obs_buffer
+            log.error("  could not make a clip from %s: %s", replay.name, e)
+            self.show("Clip not saved", "warn", str(e)[:80])
+            return
+        log.info("  OBS replay -> raw\\%s (%.0f MB)", first.name, first.stat().st_size / 1e6)
+        self.show("Clip saved", "info", "kill" if any(name_is_kill(s) for s in stems) else "death")
+
+    def on_death(self, t: datetime):
+        if not self.moments:
+            return
+        self.count("deaths")
+        if (datetime.now() - t).total_seconds() < MOMENT_LATE:
+            self.deaths_due.append(t)
+
+    def poll_moments(self, force: bool = False):
+        """Save the deaths whose aftermath is in the buffer, so they end like NVIDIA's clips."""
+        ready = timedelta(seconds=EVENT_AFTER_END)
+        for t in [t for t in self.deaths_due if force or datetime.now() - t >= ready]:
+            self.deaths_due.remove(t)
+            self.save_moment(t, kill=False)
+
+    def on_keep_key(self):
+        # named as if the kill was EVENT_AFTER_END before the clip's end, where NVIDIA's clips have it
+        if self.save_moment(datetime.now() - timedelta(seconds=EVENT_AFTER_END), kill=True):
+            log.info("keep key")
+            self.count("kills")
+        else:
+            self.show("Nothing saved", "warn", "OBS's replay buffer isn't running")
+
+    def finish_moments(self):
+        """Hunt closed: save what is due and let OBS finish, before the buffer stops."""
+        self.poll_moments(force=True)
+        until = time.time() + CLOSE_WAIT
+        while any(s.own for s in self.saves) and time.time() < until:
+            self.poll_saves()
+            time.sleep(POLL)
+
+    def log_obs_cost(self, started: bool):
+        """One line per match with what OBS says it cost: frames it drew late (the GPU had no time left)
+        and frames its encoder dropped."""
+        before, self.obs_stats = self.obs_stats, None
+        if self.no_obs or self.cl is None:
+            return
+        try:
+            st = self.cl.send("GetStats", raw=True)
+        except Exception as e:
+            log.info("OBS stats: %s", e)
+            return
+        if started:
+            self.obs_stats = st
+        elif before:
+            log.info("OBS in this match: %s", obs_cost(before, st))
 
     # ---- NVIDIA clips --------------------------------------------------------------------------
     def remove_original(self, src: Path) -> None:
@@ -535,17 +694,22 @@ class Watcher:
                 if self.rec:  # previous match never logged an end
                     self.stop_recording("next match started")
                 self.start_recording(t, mp)
+                self.log_obs_cost(started=True)
             elif kind == "end":
                 mins = (t - self.match_start).total_seconds() / 60 if self.match_start else 0
                 log.info("match ended: %s (%.1f min)", name, mins)
                 self.match_start = None
                 self.in_match = False
                 self.match_ended = time.time()
+                self.log_obs_cost(started=False)
                 if self.rec:  # keep the moments right after the end (extraction, death aftermath)
                     self.rec_stop_at = time.time() + REC_TAIL
             elif kind == "death":
                 log.info("death screen (%s)", name)
                 self.death_times.append(t)
+            elif kind == "died":
+                log.info("died (%s)", name)
+                self.on_death(t)
             elif kind == "summary":
                 lag = (datetime.now() - t).total_seconds()
                 log.info("summary screen (seen %.1f s after Game.log's line)", lag)
@@ -563,10 +727,10 @@ class Watcher:
                 self.set_counter(False)  # back in the menus
         self.sync_hotkey()
 
-    # ---- post-match summary (hotkey + OCR) -----------------------------------------------------
+    # ---- hotkey: keep the last 45 s in a match, read the summary outside one ---------------------
     def sync_hotkey(self):
-        """Hold the summary hotkey only while Hunt runs and no match is being played."""
-        key = self.sum_cfg["hotkey"]
+        """Hold the key that is useful right now: a held key is taken from every program. In a match that
+        is the keep key, and only with moments on; else the summary key while Hunt runs."""
         if self.game_on and self.in_match is None and self.live:
             # started while Hunt runs: the live log reads the existing file silently, so ask it once.
             # Independent of the hotkey: without one the counter still needs the match state.
@@ -576,20 +740,25 @@ class Watcher:
                 self.match_start = ms[-1].start
                 self.death_times = list(ms[-1].death_screens)
                 self.set_counter(True)
-        want = key if key and self.game_on and self.in_match is not True else None
+        use = "keep" if self.in_match else "summary"
+        key = (self.cap["keep_key"] if self.moments else "") if use == "keep" else self.sum_cfg["hotkey"]
+        want = key if key and self.game_on else None
+        self.hk_use = use  # both may be the same key, which then stays registered
         if self.hk is None:
             if want is None:
                 return
-            self.hk = hotkey.Hotkey(self.key_pressed.set)
+            self.hk = hotkey.Hotkey(lambda: self.keys.put(self.hk_use))
         if want == self.hk.current:
             return
         if self.hk.set(want) or not want:
             self.hk_failed = None
             if want:
-                log.info("summary hotkey %s ready", want)
+                log.info("%s hotkey %s ready", use, want)
         elif self.hk_failed != want:
             self.hk_failed = want
-            log.warning("summary hotkey %s is taken by another program: pick another one in Settings", want)
+            log.warning("%s hotkey %s is taken by another program: pick another one in Settings", use, want)
+
+    # ---- post-match summary (hotkey + OCR) -----------------------------------------------------
 
     def grab(self) -> tuple[bytes, str, datetime] | None:
         shot = screenshot.grab(None if self.no_obs else self.client())
@@ -734,8 +903,11 @@ class Watcher:
         death = j is not None
         if death:
             del self.death_times[j]
-        for k in (("deaths", "session_deaths") if death else ("kills", "session_kills")):
-            self.kd[k] += 1
+        self.count("deaths" if death else "kills")
+
+    def count(self, what: str):
+        self.kd[what] += 1
+        self.kd["session_" + what] += 1
         self.send_counter()
 
     def set_counter(self, on: bool):
@@ -818,9 +990,12 @@ class Watcher:
                         self.run_step("Hunt stop", self.game_stopped)
                 self.run_step("overlay", self.sync_overlay)
                 self.run_step("hotkey", self.sync_hotkey)
-            if self.key_pressed.is_set():
-                self.key_pressed.clear()
-                self.run_step("summary key", self.on_summary_key)
+            while not self.keys.empty():
+                if self.keys.get() == "keep":
+                    self.run_step("keep key", self.on_keep_key)
+                else:
+                    self.run_step("summary key", self.on_summary_key)
+            self.run_step("deaths", self.poll_moments)
             if self.watch and now >= self.watch["next"]:
                 self.run_step("summary", self.step_watch, now)
             if self.rec_stop_at and now >= self.rec_stop_at:
