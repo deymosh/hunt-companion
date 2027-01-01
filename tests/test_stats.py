@@ -286,6 +286,7 @@ def test_coverage_reports_each_sources_start():
         "gamelog_since": "2026-12-10T20:00:00",
         "gamelog_matches": 3,
         "clips_since": "2026-12-11",
+        "clips_until": "2026-12-12T20:00:00",
         "clip_matches": 2,
         "summary_since": "2026-12-10T20:00:00",
         "summary_matches": 2,
@@ -303,6 +304,7 @@ def test_coverage_without_matches():
         "gamelog_since": None,
         "gamelog_matches": 0,
         "clips_since": None,
+        "clips_until": None,
         "clip_matches": 0,
         "summary_since": None,
         "summary_matches": 0,
@@ -372,3 +374,15 @@ def test_records():
 
 def test_records_of_nothing():
     assert set(stats.records([]).values()) == {None}
+
+
+# ---- captured nights ----------------------------------------------------------------------------
+def test_a_night_without_clips_is_unknown_not_zero():
+    ms = [m("2026-12-10T22:00:00", has_clips=True, kills=2, deaths=1),
+          m("2026-12-11T02:00:00", has_clips=False),              # same night: a quiet match, a real 0
+          m("2026-12-12T22:00:00", has_clips=False, kills=5)]     # 5 from the summary, deaths unknown
+    stats.mark_captured(ms)
+    assert [x["captured"] for x in ms] == [True, True, False]
+    assert stats.clip_window_kd(ms, "2026-12-10T00:00:00")["all"] == {"matches": 2, "kills": 2, "deaths": 1}
+    cov = stats.coverage(ms, "2026-12-10T22:00:00")
+    assert (cov["clip_matches"], cov["clips_until"]) == (2, "2026-12-11T02:00:00")

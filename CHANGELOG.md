@@ -19,6 +19,8 @@ the release notes are the section below with the same version.
 ### Fixed
 
 - The shooting range no longer counts as a match, or as a death.
+- Nights when no clips were saved no longer count as 0 kills and 0 deaths, and Stats says when
+  clip capture stopped.
 - Stats and Clips no longer show an error while a new version reads your logs for the first time.
 - A browser or window closing mid-request no longer prints an error.
 

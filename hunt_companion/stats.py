@@ -37,6 +37,14 @@ def played(matches: list[dict]) -> list[dict]:
     return [m for m in matches if m.get("kind") not in NOT_PLAYED]
 
 
+def mark_captured(matches: list[dict]) -> None:
+    """Set each match's "captured": were clips being saved that night? A night without a single clip is
+    one with the watcher or NVIDIA Highlights off, so its 0 kills and 0 deaths mean "unknown"."""
+    nights = {night_of(datetime.fromisoformat(m["start"])) for m in matches if m.get("has_clips")}
+    for m in matches:
+        m["captured"] = night_of(datetime.fromisoformat(m["start"])) in nights
+
+
 def summary_value(read: dict | None, key: str) -> int | None:
     """One value from a read summary screen. XP is the total row when it was read, else the
     bloodline XP row, the same choice the match list shows."""
@@ -113,14 +121,14 @@ def map_summary(matches: list[dict], keys: tuple[str, ...] = ("dollars", "xp")) 
 
 
 def clip_window_kd(matches: list[dict], since: str | None) -> dict:
-    """Kills and deaths per map over the matches that started once clip capture had begun.
+    """Kills and deaths per map over the captured matches (mark_captured) since clip capture began.
     Deaths come only from clips, so a K/D over older matches would divide recent kills by
     nothing. Returns {"since", "maps": {map_name: {matches, kills, deaths}}, "all": {...}}."""
     maps: dict[str, dict] = {}
     total = {"matches": 0, "kills": 0, "deaths": 0}
     if since:
         for m in played(matches):
-            if m["start"] < since:
+            if m["start"] < since or not m.get("captured", True):
                 continue
             e = maps.setdefault(m.get("map_name") or "Unknown", {"matches": 0, "kills": 0, "deaths": 0})
             for d in (e, total):
@@ -255,11 +263,13 @@ def coverage(matches: list[dict], clips_since: str | None) -> dict:
     """Where each source starts: Game.log (every played match), clips, summary screens."""
     p = played(matches)
     read = [m for m in p if m.get("summary")]
+    clipped = [m for m in p if clips_since and m["start"] >= clips_since and m.get("captured", True)]
     return {
         "gamelog_since": min((m["start"] for m in p), default=None),
         "gamelog_matches": len(p),
         "clips_since": clips_since,
-        "clip_matches": sum(1 for m in p if clips_since and m["start"] >= clips_since),
+        "clips_until": max((m["start"] for m in clipped), default=None),
+        "clip_matches": len(clipped),
         "summary_since": min((m["start"] for m in read), default=None),
         "summary_matches": len(read),
     }

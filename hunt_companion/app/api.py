@@ -447,6 +447,7 @@ class App:
             mp["deaths"] += deaths
             mp["minutes"] = round(mp["minutes"] + (mins or 0), 1)
         totals["minutes"] = round(totals["minutes"], 1)
+        stats.mark_captured(out)
         sessions: dict[str, dict] = {}
         for m in stats.played(out):
             night = stats.night_of(datetime.fromisoformat(m["start"]))

@@ -176,7 +176,7 @@ function buildStatsModel(data) {
   let clipDeaths = 0;
   matches.forEach(function (match) {
     const start = parseIso(match.start);
-    if (!cutoff || (start && start.getTime() >= cutoff.getTime())) {
+    if (match.captured !== false && (!cutoff || (start && start.getTime() >= cutoff.getTime()))) {
       clipKills += num(match.kills);
       clipDeaths += num(match.deaths);
     }
@@ -399,7 +399,7 @@ function sinceText(iso) {
 function statsTilesHtml(model) {
   const kdText = model.kd === null ? "—" : model.kd.toFixed(2);
   const logSince = sinceText(model.coverage.gamelog_since);
-  const clipSince = model.cutoff ? sinceText(model.coverage.clips_since || model.cutoff.toISOString()) : "";
+  const clipSince = model.cutoff ? clipsSpan(model.coverage) : "";
   const clipSub = clipSince ? "clips " + clipSince : "no clips yet";
   return (
     statTile("Matches played", formatInt(model.matchCount), logSince ? "Game.log " + logSince : "Game.log", "") +
@@ -421,6 +421,18 @@ function statsTilesHtml(model) {
   );
 }
 
+// "since 8 Dec", or "8 Dec to 17 Dec" when the newest clip is more than CLIPS_STALE_DAYS old: capture
+// stopped (watcher or Highlights off) and the numbers no longer move.
+const CLIPS_STALE_DAYS = 3;
+
+function clipsSpan(coverage) {
+  const last = parseIso(coverage.clips_until);
+  const first = parseIso(coverage.clips_since);
+  return first && last && Date.now() - last.getTime() > CLIPS_STALE_DAYS * 86400000
+    ? formatDayLabel(first) + " to " + formatDayLabel(last)
+    : sinceText(coverage.clips_since);
+}
+
 // One chip per data source: what it covers and since when. Every number on the page names one of these.
 function statsSourcesHtml(model) {
   const c = model.coverage;
@@ -435,7 +447,7 @@ function statsSourcesHtml(model) {
     '<div class="stats-sources">' +
     chip("Game.log", c.gamelog_matches, sinceText(c.gamelog_since),
       "Map, length and whether you extracted or died, for every match the game logged") +
-    chip("Clips", c.clip_matches, sinceText(c.clips_since),
+    chip("Clips", c.clip_matches, clipsSpan(c),
       "Kills and deaths from NVIDIA highlight clips, since clip capture began") +
     chip("Summary screens", c.summary_matches, sinceText(c.summary_since),
       "XP, Hunt Dollars, bounty, monsters, Blood Bonds, event points and Judgment Marks read from the screen after each match") +
@@ -460,7 +472,7 @@ function statsMapTotal(maps, dollars, modeRows) {
 }
 
 function statsMapHtml(model) {
-  const clipSince = sinceText(model.coverage.clips_since);
+  const clipSince = clipsSpan(model.coverage);
   const rowsOf = function (entries) {
     return entries
         .map(function (entry) {
@@ -809,7 +821,7 @@ function statsSessionsHtml(model) {
   const overall = model.extracted + model.died ? (100 * model.extracted) / (model.extracted + model.died) : null;
   const extSvg = extractTrendSvg(model.trend, model.extractWindow, overall);
   const trend =
-    (kdSvg ? trendBlock("K/D per night", "clips " + sinceText(model.coverage.clips_since) + ", last 14 nights", kdSvg) : "") +
+    (kdSvg ? trendBlock("K/D per night", "clips " + clipsSpan(model.coverage) + ", last 14 nights", kdSvg) : "") +
     (extSvg ? trendBlock("Extraction rate", "last " + model.extractWindow + " matches, Game.log " +
       sinceText(model.coverage.gamelog_since), extSvg,
       "Line: share extracted over the last " + model.extractWindow + " finished matches at the end of each night. " +
@@ -1008,7 +1020,7 @@ function statsRecordsHtml(model) {
 
 function matchRowHtml(match, cutoff) {
   const start = parseIso(match.start);
-  const noClip = !!(cutoff && start && start.getTime() < cutoff.getTime());
+  const noClip = match.captured === false || !!(cutoff && start && start.getTime() < cutoff.getTime());
   const mapName = String(match.map_name || match.map || "Unknown");
   const mapSlug = String(match.map || "");
   const minutes = maybeNum(match.minutes);
@@ -1062,7 +1074,7 @@ function matchRowHtml(match, cutoff) {
     (noClip ? " no-clip" : "") +
     (notPlayed(match) ? " aborted" : "") +
     '"' +
-    (noClip ? ' title="Recorded before clip capture began"' : "") +
+    (noClip ? ' title="No clips were saved that night, so its kills and deaths are unknown"' : "") +
     ">" +
     '<div class="match-when"><span class="match-date">' +
     escapeHtml(start ? formatDateShort(match.start) : "—") +

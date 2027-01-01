@@ -128,6 +128,9 @@ in 2024. Third-party apps can't subscribe to NVIDIA's highlight events. That lea
   and a value read later (Judgment Marks, 9 matches) has its own count. Deaths exist only in
   clips, so K/D per map counts only matches since clip capture began (`stats.clip_window_kd`),
   and its tooltip gives that match count, not the map's matches since 31 Oct beside it.
+- **A night without a single clip is unknown, not zero** (`stats.mark_captured`): the watcher or NVIDIA
+  Highlights was off. Its matches show a dash for kills and deaths and stay out of K/D, and the clip
+  dates end ("8 Dec to 17 Dec") once the newest clip is over 3 days old.
 - **Rolling extraction rate over 30 finished matches** (`stats.EXTRACT_WINDOW`). On 33 nights a
   night held 4 to 32 finished matches (median 14). At the overall rate (36 %) the binomial
   standard error of one median night is +-13 points, more than the night-to-night change worth
