@@ -46,6 +46,18 @@ DISC_RE = re.compile(rb"Client_OnDisconnect\(cause=\d+, desc='([^']*)'\) : reaso
 # lines name the players, which we never store.
 REGION_RE = re.compile(rb"Found region in config: (\w+)")
 SESSION_RE = re.compile(rb"UpdatePartnerPlayers: Number of players in session: (\d+)")
+# The menu lobby a match was started from: its last "GotoDeepLinkingTarget(Lobby, X)" line. The same line
+# also names menu pages (PostMatchSummary, TeamDetails), which aren't in MODES and are skipped.
+LOBBY_RE = re.compile(rb"GotoDeepLinkingTarget\(Lobby, (\w+)\)")
+MODES = {b"BountyHuntLobby": "hunt", b"BountyClashLobby": "clash", b"QuickplayLobby": "quickplay",
+         b"TrainingLobby": "training", b"ShootingRangeLobby": "range"}
+RANGE_MAP = "shooting"  # the shooting range's level id: it loads like a match but isn't one
+# The wait before a match (see Wait).
+SEARCH_MARK = b"CMatchMaking::Request response"
+CANCEL_MARK = b"CMatchMaking::CancelRequest"
+FOUND_MARK = b"CMatchMaking::OnResult err = 0"
+READY_RE = re.compile(rb"CGameLobby::DoSetReadiness\(\).*ready=([01])")
+LOADING_MARK = b"Starting UI state machine 'loading/StateMachine'"
 DEATH_DEDUPE = 5.0 # s: the death screen can re-open seconds apart for one death
 ABORTED_MIN = 1.0   # min: shorter with no death screen = never really played (failed join, instant leave)
 SHORT_MIN = 3.0     # min: real but short (usually an early death), flagged in the UI
@@ -53,12 +65,51 @@ SHORT_MIN = 3.0     # min: real but short (usually an early death), flagged in t
 # 177 MissionRequested and 312 UserRequested matches the last death UI closed 46 s or more before an
 # extraction and 19 s or less before leaving dead; no MissionRequested match ended with it open.
 EXTRACT_DEATH_GAP = 30.0
-CACHE_VERSION = "v4"
+CACHE_VERSION = "v5"
 MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 # Level ids seen in logs -> map names. colorado = Mammon's Gulch is confirmed; the others are the
 # commonly reported ids (not stated in the log itself).
 MAP_NAMES = {"colorado": "Mammon's Gulch", "cemetery": "Stillwater Bayou", "civilwar": "Lawson Delta",
              "creek": "DeSalle"}
+
+NOT_PLAYED = ("aborted", "range")  # Match.kind values that are listed but never counted
+
+
+class Wait:
+    """The wait before a match, fed the menu's log lines: from when you start searching for a team or
+    ready up, whichever is first, to the loading screen. Un-readying or cancelling a search starts it
+    over. The search alone (Request response to OnResult) misses most of it: 357 of 975 matches had
+    one (a full party has none), and after it you still ready up and wait for the match to load."""
+
+    def __init__(self) -> None:
+        self.since: datetime | None = None
+        self.cancelled = False
+        self.loading: datetime | None = None
+
+    def feed(self, line: bytes, t: datetime) -> None:
+        if LOADING_MARK in line:
+            self.loading = t
+        elif CANCEL_MARK in line:
+            self.cancelled = True  # also logged when a search succeeds, right before its OnResult
+        elif FOUND_MARK in line:
+            self.cancelled = False
+        elif SEARCH_MARK in line:
+            self._begin(t)
+        elif b"DoSetReadiness" in line and (m := READY_RE.search(line)):
+            if m[1] == b"1":
+                self._begin(t)
+            else:
+                self.since = None
+
+    def _begin(self, t: datetime) -> None:
+        if self.since is None or self.cancelled:
+            self.since = t
+        self.cancelled = False
+
+    def seconds(self) -> int | None:
+        if self.since is None or self.loading is None or self.loading < self.since:
+            return None
+        return int((self.loading - self.since).total_seconds())
 
 
 @dataclass
@@ -75,6 +126,8 @@ class Match:
     region: str | None = None       # matchmaking region, e.g. "eu"
     squad: int | None = None        # party size when the match started (1 = solo)
     lobby: int | None = None        # most players seen in the session during the match
+    mode: str | None = None         # a MODES value; None when no lobby was opened first (a reconnect)
+    wait: int | None = None         # s from searching or readying up to the loading screen (see Wait)
 
     @property
     def map_name(self) -> str:
@@ -86,7 +139,10 @@ class Match:
 
     @property
     def kind(self) -> str:
-        """normal | short (< SHORT_MIN, counted) | aborted (error / never played: not counted) | open (no end)."""
+        """normal | short (< SHORT_MIN, counted) | aborted (error / never played: not counted) |
+        range (the shooting range: not counted) | open (no end)."""
+        if self.map == RANGE_MAP:
+            return "range"
         if self.end is None:
             return "open"
         if self.end_reason == "Unknown" or (self.minutes < ABORTED_MIN and not self.death_screens):
@@ -95,11 +151,11 @@ class Match:
 
     @property
     def outcome(self) -> str | None:
-        """extracted | died | left (left alive by hand) | None (unknown: no end, aborted, session ended).
+        """extracted | died | left (left alive by hand) | None (unknown: no end, not a played match, session ended).
         The server ends the mission (MissionRequested) when you extract; after a death you leave it
         yourself (UserRequested), team wipe or not. Game.log's DidPlayerDoCoopExtraction blocks can't
         tell: they are only written mid-match, so your own team is never flagged as extracted."""
-        if self.end is None or self.kind == "aborted":
+        if self.end is None or self.kind in NOT_PLAYED:
             return None
         if self.end_reason == "MissionRequested":
             if self.death_ui and (self.end - self.death_ui[-1][1]).total_seconds() < EXTRACT_DEATH_GAP:
@@ -132,7 +188,7 @@ class Match:
                    [datetime.fromisoformat(t) for t in r["death_screens"]],
                    r.get("end_reason"), r.get("end_desc"),
                    [(datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in r.get("death_ui", [])],
-                   r.get("region"), r.get("squad"), r.get("lobby"))
+                   r.get("region"), r.get("squad"), r.get("lobby"), r.get("mode"), r.get("wait"))
 
     def death_ui_at(self, t0: datetime, t1: datetime, slack: float = 1.5) -> bool:
         """True if the death UI was open at some point in [t0, t1] (+- slack seconds)."""
@@ -267,6 +323,8 @@ def parse_lines(lines, clock: Clock) -> list[Match]:
     ui_open: datetime | None = None
     region: str | None = None
     party: int | None = None
+    mode: str | None = None
+    wait = Wait()
     for line in lines:
         st = STAMP_RE.match(line)
         if not st:
@@ -283,6 +341,11 @@ def parse_lines(lines, clock: Clock) -> list[Match]:
         if b"Found region in config" in line and (m := REGION_RE.search(line)):
             region = m[1].decode("ascii", "replace")
             continue
+        if cur is None:
+            wait.feed(line, t)
+            if b"GotoDeepLinkingTarget(Lobby" in line and (m := LOBBY_RE.search(line)):
+                mode = MODES.get(m[1], mode)
+                continue
         if cur and ui_open and (DEATH_STOP in line or END_MARK in line):
             cur.death_ui.append((ui_open, t))
             ui_open = None
@@ -295,8 +358,8 @@ def parse_lines(lines, clock: Clock) -> list[Match]:
                 if ui_open:
                     cur.death_ui.append((ui_open, last_t))
                 matches.append(cur)
-            cur = Match(t, pending_map, region=region, squad=party)
-            pending_map, ui_open = None, None
+            cur = Match(t, pending_map, region=region, squad=party, mode=mode, wait=wait.seconds())
+            pending_map, ui_open, mode, wait = None, None, None, Wait()
         elif END_MARK in line and cur:
             cur.end = t
             matches.append(cur)
