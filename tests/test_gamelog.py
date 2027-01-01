@@ -1,6 +1,6 @@
 """Game.log parsing from synthetic logs only (invented placeholder names, temp dirs, no real install)."""
 import gzip
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -430,3 +430,43 @@ def test_mode_and_wait_survive_the_json_round_trip():
     assert (again.mode, again.wait) == ("clash", 60)
     old = {k: v for k, v in m.to_json().items() if k not in ("mode", "wait")}  # a record of an older parser
     assert gamelog.Match.from_json(old).wait is None
+
+
+COMBAT_LOG = "[old multiplayer] Calling Schematyc2::UIFlow::CUIOnlineManager::Client_OnCombatLogReceived Line 1823"
+DEATH = "Starting UI state machine 'death/StateMachine'"
+
+
+def deaths(*lines):
+    """When DeathWatch says you died, over (seconds, text) lines."""
+    t0 = datetime(2026, 12, 9, 1, 0, 0)
+    w = gamelog.DeathWatch()
+    found = [w.feed(text.encode(), t0 + timedelta(seconds=s)) for s, text in lines]
+    return [(t - t0).total_seconds() for t in found if t]
+
+
+def test_a_death_is_a_screen_that_comes_with_the_combat_log():
+    assert deaths((0, COMBAT_LOG), (0, DEATH), (100, COMBAT_LOG), (101, DEATH)) == [0, 101]
+    assert deaths((0, DEATH), (100, DEATH), (101, COMBAT_LOG)) == [0, 100]  # the log a second later
+
+
+def test_looking_back_at_your_body_is_not_a_death():
+    assert deaths((0, COMBAT_LOG), (0, DEATH), (6, DEATH), (60, DEATH)) == [0]
+
+
+def test_the_first_screen_is_a_death_without_a_combat_log():
+    assert deaths((0, DEATH), (30, DEATH)) == [0]
+    assert deaths((0, DEATH), (1, COMBAT_LOG), (9, DEATH)) == [0]  # one death, its log came after
+
+
+def test_live_log_reports_every_screen_and_which_are_deaths(tmp_path):
+    p = tmp_path / "Game.log"
+    p.write_bytes(HEADER)
+    live = gamelog.LiveLog(p)
+    assert live.poll() == []
+    start = "Something entering state eLS_Game(7) from eLS_Loading(12) now"
+    with open(p, "ab") as f:
+        f.writelines([line("23:40:00", start), line("23:50:00", COMBAT_LOG), line("23:50:00", DEATH), line("23:50:09", DEATH),
+                      line("23:59:00", start), line("23:59:30", DEATH)])
+    assert [(k, f"{t:%H:%M:%S}") for k, t, _ in live.poll()] == [
+        ("start", "00:40:00"), ("death", "00:50:00"), ("died", "00:50:00"), ("death", "00:50:09"),
+        ("start", "00:59:00"), ("death", "00:59:30"), ("died", "00:59:30")]

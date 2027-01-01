@@ -74,8 +74,10 @@ def obs_offset(c: Clip, sr: int = 4000) -> tuple[float, float, float, np.ndarray
     OBS track 1 as mono). Aligns track 1 (Hunt) itself. Do NOT sum the OBS tracks: OBS's app captures
     are not sample-aligned with each other, and adding Discord/mic to the game track cancels the
     shared content (observed corr 0.7 -> 0.2 on a real replay)."""
-    nv = audio_mono(c.path, sr)
     track = audio_mono(c.obs, sr, track=0)
+    if c.own:  # picture and tracks were cut from one replay: nothing to search for
+        return 0.0, 1.0, min(len(track) / sr / max(c.dur, 1e-3), 1.0), track
+    nv = audio_mono(c.path, sr)
     obs_dur = len(track) / sr
     off = find_offset(track, nv, obs_dur - c.dur - OBS_SAVE_LAG, search=OBS_SEARCH, sr=sr)
     k = int(round(off * sr))

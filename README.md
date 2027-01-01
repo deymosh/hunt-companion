@@ -28,7 +28,7 @@ use it, `.\venv\Scripts\python.exe -m hunt_companion app` opens the same app.
 
 | Tab | What it answers |
 |-----|-----------------|
-| **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights caught, grouped by match, with the game, Discord and mic on their own tracks. **Copy clip** puts one on the clipboard, small enough to paste in Discord. |
+| **Clips** | What happened in that fight? Every kill and death NVIDIA Highlights or OBS caught, grouped by match, with the game, Discord and mic on their own tracks. **Copy clip** puts one on the clipboard, small enough to paste in Discord. |
 | **Matches** | Where were the fights in that match? Whole-match recordings you mark kills on, for PCs without NVIDIA Highlights. |
 | **Stats** | How am I doing? K/D and extraction rate per night and per map, what a match earns (Hunt Dollars, XP, Blood Bonds and the rest, per match and per hour, extracting against dying), how long you wait for a match at each hour, your records, and a match history (extracted or died, kills and every value from the summary screen) that survives Hunt deleting its logs. |
 | **Map** | Where do things happen? Each map with your own marks (spawns and exits, Rotjaw and Hellborn, towers, workbenches, armories, every kind of supply, compound names, fights and notes), opened from any match, plus shared marks that come with the app. |
@@ -46,7 +46,8 @@ Hunt has no API, so the companion builds its picture from four sources:
 - **NVIDIA Highlights**, which saves a clip when you down a hunter or die. Those
   clips are the kill and death record.
 - **OBS**, running a replay buffer with the game, Discord and mic on separate tracks.
-  When NVIDIA saves a clip, the companion saves the same moment from OBS.
+  When NVIDIA saves a clip, the companion saves the same moment from OBS. Without Highlights it can
+  make the clips itself: every death on its own, and the last 45 seconds on a key.
 - **The summary screen** after each match: one screenshot, read in memory with the OCR
   built into Windows, gives XP, Hunt Dollars and kills.
 
@@ -75,7 +76,7 @@ archive. The app shows it all and lives in the tray.
 |---|---|
 | OS | Windows 10 or 11 |
 | Game | Hunt: Showdown 1896 on Steam |
-| GPU | NVIDIA with Highlights on for automatic clips. On AMD or Intel graphics, whole matches are recorded and you mark the fights (these encoders are untested on real hardware). |
+| GPU | NVIDIA with Highlights on for automatic clips. Without them, whole matches are recorded and you mark the fights, or **Save clips with OBS** in Settings makes the clips (off until its cost in frames is measured). The AMD and Intel encoders are untested on real hardware. |
 | Disk | About 2 GB for the tools. Clips take about 50 MB each, and whole-match recordings 3.6–11.7 GB per hour depending on quality. |
 
 Setup options: `-NoObs` (NVIDIA clips only, with voices), `-NoStartup` (don't touch the start with Windows), `-NoItems`, `-NoMaps`.

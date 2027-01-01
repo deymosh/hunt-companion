@@ -10,6 +10,7 @@ Hunt has no API and no longer writes match stats to attributes.xml (removed 2024
   - death/StateMachine started            death screen: every "Has muerto" clip within 0-1 s, but also
                                           downs that got revived, and it reopens when you go back from
                                           spectating a teammate to your own body (superset of real deaths)
+  - Client_OnCombatLogReceived           the server's account of your death, next to the screen it opens
 Kills are NOT in the log - NVIDIA Highlights stays the kill trigger.
 
   python gamelog.py            # print the matches found
@@ -32,6 +33,10 @@ MAP_RE = re.compile(rb"PrepareLevel 'levels/([^']+)'")
 START_MARK = b"entering state eLS_Game(7) from eLS_Loading(12)"
 END_MARK = b"entering state eLS_Leaving(10) from eLS_Game(7)"
 DEATH_MARK = b"Starting UI state machine 'death/StateMachine'"
+# Sent to you when you die, 0 to 1 s from the death screen it opens. On 292 openings with NVIDIA clips to
+# compare, it came with 196 of 197 deaths and with none of the 95 re-openings (docs/internals.md).
+COMBAT_LOG_MARK = b"CUIOnlineManager::Client_OnCombatLogReceived"
+COMBAT_LOG_GAP = 1.0  # s
 DEATH_STOP = b"Stopping UI state machine 'death/StateMachine'"
 # The post-match summary screen; it opens 17-30 s after the match end (docs/internals.md).
 SUMMARY_MARK = b"Starting UI state machine 'post_match_summary/StateMachine'"
@@ -529,6 +534,36 @@ def all_matches(cache: Path | None = None, data: Path | None = None) -> list[Mat
     return sorted(uniq.values(), key=lambda m: m.start, reverse=True)
 
 
+class DeathWatch:
+    """Which openings of the death screen are deaths, fed a match's lines as they come: the one the combat
+    log arrived with (COMBAT_LOG_MARK), and the match's first, which was a death on all 146 matches
+    checked. Every other opening is a look back at your own body."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.screens = 0
+        self.combat_log: datetime | None = None  # a combat log no screen has claimed yet
+        self.opened: datetime | None = None      # a screen no combat log has come for yet
+
+    def feed(self, line: bytes, t: datetime) -> datetime | None:
+        """When you died, if this line is what tells."""
+        near = lambda a: a is not None and abs((t - a).total_seconds()) <= COMBAT_LOG_GAP
+        if COMBAT_LOG_MARK in line:
+            if near(self.opened):
+                died, self.opened = self.opened, None
+                return died
+            self.combat_log = t
+        elif DEATH_MARK in line:
+            self.screens += 1
+            if near(self.combat_log) or self.screens == 1:
+                self.combat_log = self.opened = None
+                return t
+            self.opened = t
+        return None
+
+
 class LiveLog:
     """Incremental reader for the running Game.log (rotated on every game start)."""
 
@@ -536,11 +571,13 @@ class LiveLog:
         self.path, self.pos, self.ident, self.clock = path, 0, None, None
         self.cur_map: str | None = None
         self.last_death: datetime | None = None
+        self.deaths = DeathWatch()
         self.first = True  # the log that already exists at startup is read silently
 
     def poll(self) -> list[tuple[str, datetime, str | None]]:
-        """New events since the last call: ('map'|'start'|'end'|'death'|'summary'|'summary_end', local
-        time, map id)."""
+        """New events since the last call: ('map'|'start'|'end'|'death'|'died'|'summary'|
+        'summary_end', local time, map id). 'death' is any opening of the death screen, 'died' a real
+        death (DeathWatch)."""
         try:
             stt = self.path.stat()
         except FileNotFoundError:
@@ -574,6 +611,7 @@ class LiveLog:
                 self.cur_map = m[1].decode("ascii", "replace")
                 events.append(("map", t, self.cur_map))
             elif START_MARK in line:
+                self.deaths.reset()
                 events.append(("start", t, self.cur_map))
             elif END_MARK in line:
                 events.append(("end", t, self.cur_map))
@@ -585,6 +623,8 @@ class LiveLog:
                 events.append(("summary", t, self.cur_map))
             elif SUMMARY_STOP in line:
                 events.append(("summary_end", t, self.cur_map))
+            if died := self.deaths.feed(line, t):
+                events.append(("died", died, self.cur_map))
         return events
 
 

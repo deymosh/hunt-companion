@@ -22,10 +22,17 @@ DEFAULTS: dict = {
     },
     "capture": {
         # full-match recording (manual mode: mark kills/deaths on a timeline afterwards)
-        #   auto  record when NVIDIA Highlights isn't available (AMD/Intel GPU, Highlights off)
+        #   auto  record when nothing else makes clips: NVIDIA Highlights isn't available (AMD/Intel GPU,
+        #         Highlights off) and moments is off
         #   on    always record (NVIDIA users can add marks NVIDIA missed, and keep longer lead-ins)
         #   off   never
         "record_matches": "auto",
+        # save moments from OBS's replay buffer when NVIDIA Highlights isn't making clips: each death by
+        # itself, and the last 45 s on keep_key (kills: Game.log never names them). Off until what OBS
+        # costs the game is measured in a match.
+        "moments": False,
+        # held only during a match with moments on, so it can be the summary key too. "" = off.
+        "keep_key": "F8",
         "quality": "balanced",     # high (CQP 23, ~11.7 GB/h) | balanced (13 Mbps, ~5.9 GB/h) | small (8 Mbps, ~3.6 GB/h)
         "keep_after_cut": "fights",  # fights: 2 days after you last marked it, keep each marked fight +-30 s | all
         "keep_days": 7.0,          # recordings with no marks are deleted after this many days
@@ -58,6 +65,7 @@ CHOICES = {("capture", "record_matches"): ("auto", "on", "off"),
            ("summary", "mode"): ("auto", "hotkey"),
            ("capture", "quality"): ("high", "balanced", "small"),
            ("capture", "keep_after_cut"): ("fights", "all")}
+HOTKEYS = (("summary", "hotkey"), ("capture", "keep_key"))
 RANGES = {("capture", "keep_days"): (1.0, 365.0), ("capture", "max_gb"): (5.0, 5000.0)}
 
 
@@ -96,7 +104,7 @@ def validate(cfg: dict) -> dict:
                     v = str(v)
                     if (sec, k) in CHOICES and v not in CHOICES[(sec, k)]:
                         v = d
-                if (sec, k) == ("summary", "hotkey") and v:
+                if (sec, k) in HOTKEYS and v:
                     from hunt_companion.capture.hotkey import normalize
                     v = normalize(v)
             except (TypeError, ValueError):

@@ -117,10 +117,10 @@ function handleClick(event) {
       loadSettings();
       break;
     case "capture-hotkey":
-      state.hotkeyCapture = !state.hotkeyCapture;
+      state.hotkeyCapture = state.hotkeyCapture === actionEl.dataset.path ? null : actionEl.dataset.path;
       renderSettings();
       if (state.hotkeyCapture) {
-        const btn = els.settingsView.querySelector('[data-action="capture-hotkey"]');
+        const btn = els.settingsView.querySelector('[data-path="' + state.hotkeyCapture + '"]');
         if (btn) btn.focus();
       }
       break;
@@ -347,25 +347,26 @@ function handleKeydown(event) {
   // ends it, so Ctrl+C in a field never becomes the summary hotkey
   if (state.hotkeyCapture && !(event.target && event.target.closest &&
       event.target.closest('[data-action="capture-hotkey"]'))) {
-    state.hotkeyCapture = false;
+    state.hotkeyCapture = null;
     if (state.view === "settings") renderSettings();
   }
   if (state.hotkeyCapture) {
     if (["Control", "Alt", "Shift", "Meta"].indexOf(event.key) >= 0) return;
     event.preventDefault();
+    const path = state.hotkeyCapture;
     if (event.key === "Escape") {
-      state.hotkeyCapture = false;
+      state.hotkeyCapture = null;
     } else if (event.key === "Backspace") {
-      state.hotkeyCapture = false;
-      setDraft("summary.hotkey", "");
+      state.hotkeyCapture = null;
+      setDraft(path, "");
     } else {
       const spec = hotkeySpec(event);
       if (!spec) {
         toast("Use an F key, or a letter or digit with Ctrl or Alt.");
         return;
       }
-      state.hotkeyCapture = false;
-      setDraft("summary.hotkey", spec);
+      state.hotkeyCapture = null;
+      setDraft(path, spec);
     }
     renderSettings();
     return;

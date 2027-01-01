@@ -4,9 +4,10 @@ The work, in order. Each item names what it needs and the rule it must keep.
 
 ## Next
 
-1. **Clips without NVIDIA Highlights.** Save a death as soon as Game.log opens the death screen, and a
-   kill with a "keep the last 45 s" key, both from OBS's replay buffer. Measure what OBS costs in a
-   real match first: nothing may cost the player frames.
+1. **Clips without NVIDIA Highlights, on by default.** The replay buffer already saves deaths by itself and
+   kills on a key (Settings > Capture > Save clips with OBS), but it is off. Measure Hunt's frame times
+   in a real match with OBS and without it first: nothing may cost the player frames. The same
+   measurement decides whether *auto* goes on recording whole matches.
 2. **The installer.** Inno Setup, per user, no admin rights, around `Hunt Companion.exe` with an
    embedded Python, built by the release workflow. Updates then run the new installer silently. Try
    the in-app update from v0.1.0 first. Running from the source stays the other supported way:
@@ -35,6 +36,8 @@ The work, in order. Each item names what it needs and the rule it must keep.
 7. **Career, weapons and deaths.** Lifetime kills per weapon from the career pages when the player opens
    them, and from the death screen the weapon, the distance and whether the AI did it. The
    killer's name is never kept.
+8. **Deaths from Game.log in Stats.** Since December 2026 the log tells a death from any other opening of the
+   death screen (`gamelog.DeathWatch`), so deaths don't need a clip. Kills still do, or the summary.
 
 Every screen reader has to work on an English client first and a Spanish one too.
 

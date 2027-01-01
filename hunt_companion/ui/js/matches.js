@@ -104,6 +104,9 @@ function recListHtml() {
 function captureSentence(cap) {
   if (!cap) return "";
   const mode = cap.record_matches;
+  if (mode === "auto" && cap.moments) {
+    return "Matches aren't recorded while Save clips with OBS is on in Settings: it saves the fights themselves.";
+  }
   return mode === "on" ? "Every match is recorded." : mode === "off" ? "Match recording is off." :
     "Matches are recorded when NVIDIA Highlights isn't available (no NVIDIA card, or Highlights off).";
 }
@@ -165,7 +168,7 @@ function recDetailHtml(d) {
     '<section class="panel mx-timeline" aria-label="Match timeline">' +
     '<div class="mx-strip-label"><span>Whole match</span><span class="mx-legend">' +
     '<span><i class="lg-kill"></i>kill</span><span><i class="lg-death"></i>death</span>' +
-    '<span><i class="lg-sugg"></i>death screen in Game.log</span>' + (d.nvidia.length ? '<span><i class="lg-nv"></i>NVIDIA clip</span>' : "") +
+    '<span><i class="lg-sugg"></i>death screen in Game.log</span>' + (d.nvidia.length ? '<span><i class="lg-nv"></i>saved clip</span>' : "") +
     '<span><i class="lg-loud"></i>game loudness</span></span></div>' +
     '<div class="mx-strip" id="recOverview" data-strip="overview"></div>' +
     '<div class="mx-strip-label"><span>60 seconds around the playhead · drag a mark to move it</span><span id="lensRange"></span></div>' +
@@ -415,11 +418,11 @@ function stripSvg(d, from, to, w, h, kind, playT) {
       '" stroke="#73808c" stroke-width="1" stroke-dasharray="2 3"/><path d="M' + x + " 2l4 5 -4 5 -4 -5z" +
       '" fill="#0f0d0b" stroke="#73808c" stroke-width="1.2"/></g>');
   });
-  // NVIDIA events (already in Clips)
+  // clips of this match (already in Clips)
   (d.nvidia || []).forEach(function (n) {
     if (n.t < from || n.t > to) return;
     const x = X(n.t).toFixed(1);
-    out.push('<path d="M' + x + " " + (h - 2) + "l-4 -6h8z" + '" fill="#b08d57"><title>NVIDIA ' + n.kind + " clip</title></path>");
+    out.push('<path d="M' + x + " " + (h - 2) + "l-4 -6h8z" + '" fill="#b08d57"><title>Saved ' + n.kind + " clip</title></path>");
   });
   // the user's marks: kills as oxblood tally strokes, deaths in slate
   d.marks.forEach(function (m, i) {

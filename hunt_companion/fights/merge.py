@@ -24,7 +24,9 @@ def build_timeline(g: Group) -> None:
         if off + c.dur > end + 0.1:  # only append what is new
             g.pieces.append((c.path, end - off, c.dur))
             end = off + c.dur
-    g.events = [(off + c.dur - EVENT_AFTER_END, c.kill) for off, c in zip(g.offsets, g.clips)]
+    # a kept clip's kill isn't at its name time: the whole clip is the fight, and nothing in it is guarded
+    g.events = [(off + c.dur - EVENT_AFTER_END, c.kill and not c.kept) for off, c in zip(g.offsets, g.clips)]
+    g.whole = [(off, off + c.dur) for off, c in zip(g.offsets, g.clips) if c.kept]
 
 def attach_recording(g: Group, recordings: list[Recording], pre_roll: float, post_roll: float) -> bool:
     """Use a full-match recording for this fight when one covers it. Sets g.rec. A recording is
@@ -44,7 +46,7 @@ def build_rec_timeline(g: Group, pre_roll: float, post_roll: float, sr: int = 40
     events are placed by aligning the clip's audio to the recording's game track (wall clocks are
     only good to ~1 s); manual marks are used as set."""
     rec = g.rec
-    times = []
+    times, whole = [], []
     for c in g.clips:
         if c.rec is rec:
             times.append((c.rec_t, c.kill))
@@ -66,14 +68,17 @@ def build_rec_timeline(g: Group, pre_roll: float, post_roll: float, sr: int = 40
                     print(f"    #{c.idx:02d} placed on the recording by audio (corr {rho:.2f})")
             except (subprocess.CalledProcessError, ValueError):
                 pass
-        times.append((t_ev, c.kill))
+        times.append((t_ev, c.kill and not c.kept))
+        if c.kept:  # the kill is somewhere in the clip, which ends EVENT_AFTER_END after its name time
+            whole.append((t_ev + EVENT_AFTER_END - c.dur, t_ev + EVENT_AFTER_END))
     kills = [t for t, k in times if k] or [t for t, _ in times]
     part = rec.part_near(min(t for t, _ in times)) or rec.parts[0]
-    lo = max(part.t0, min(kills) - pre_roll - 1.0)
-    hi = min(part.t0 + part.dur, max(t for t, _ in times) + post_roll + 1.0)
+    lo = max(part.t0, min([min(kills) - pre_roll - 1.0, *(a for a, _ in whole)]))
+    hi = min(part.t0 + part.dur, max([max(t for t, _ in times) + post_roll + 1.0, *(b for _, b in whole)]))
     g.pieces = [(part.path, lo - part.t0, hi - part.t0)]
     g.offsets = [t - lo for t, _ in times]
     g.events = sorted((t - lo, k) for t, k in times)
+    g.whole = [(max(a - lo, 0.0), b - lo) for a, b in whole]
     g.wall0 = rec.wall(lo)
 
 def render_rec_merged(g: Group, out: Path) -> bool:

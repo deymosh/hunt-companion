@@ -17,6 +17,9 @@ the release notes are the section below with the same version.
 - **Stats**: Bounty Hunt and Bounty Clash apart, and your all-time hours from Steam.
 - **Copy clip**: one button (or Ctrl+C) puts a fight on the clipboard as a video under 10 MB, ready to
   paste in Discord, without voices when OBS recorded the fight.
+- **Clips without NVIDIA Highlights**: with **Save clips with OBS** on (Settings > Capture), every death is
+  saved by itself and F8 keeps the last 45 seconds for your kills. Off by default until what it costs in
+  frames is measured.
 
 ### Changed
 
@@ -40,6 +43,7 @@ the release notes are the section below with the same version.
 
 ### Fixed
 
+- One of a clip's tracks could show as unavailable the first time you opened Tracks.
 - A page could load without one of its scripts while the app was busy reading logs.
 - The shooting range no longer counts as a match, or as a death.
 - Nights when no clips were saved no longer count as 0 kills and 0 deaths, and Stats says when

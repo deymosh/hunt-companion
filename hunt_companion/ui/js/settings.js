@@ -55,6 +55,19 @@ function numInput(path, value, step, unit) {
     escapeHtml(value) + '"><span class="unit">' + unit + "</span>";
 }
 
+// Save clips with OBS is on, but OBS itself is off
+function momentsBlocked(c) {
+  return !!(c.capture && c.capture.moments && !c.watcher.use_obs);
+}
+
+// A key to press: click it, then press the key (events.js handles the press while it listens)
+function keyCapture(path, name, value) {
+  const listening = state.hotkeyCapture === path;
+  const label = listening ? "Press a key…" : value || "Off";
+  return '<button type="button" class="key-capture' + (listening ? " listening" : "") + (value ? "" : " off") +
+    '" data-action="capture-hotkey" data-path="' + path + '" aria-label="' + name + ": " + escapeHtml(label) + '">' + escapeHtml(label) + "</button>";
+}
+
 function renderSettings() {
   const c = state.configDraft;
   if (!c) return;
@@ -67,7 +80,13 @@ function renderSettings() {
       }).join("") + "</select></div>";
   };
   const captureRows =
-    settingRow("Record whole matches", "For marking kills by hand in Matches. Auto records when NVIDIA Highlights can't make clips (AMD or Intel graphics, or Highlights off).",
+    settingRow("Save clips with OBS", "For when NVIDIA Highlights isn't making them: no NVIDIA card, or Highlights off. Each death is saved by itself, and a key saves your kills. Off until you turn it on, because what OBS costs your frames isn't measured yet.",
+      switchHtml("capture.moments", cap.moments)) +
+    '<p class="setting-foot warn" role="note" id="momentsNote"' + (momentsBlocked(c) ? "" : " hidden") +
+    ">Nothing is saved while <b>Record separate tracks with OBS</b> is off, in Watcher.</p>" +
+    settingRow("Keep the last 45 seconds", "Press it after a kill. Only taken from Hunt during a match, and only with Save clips with OBS on, so it can be the same key as the summary's. Backspace turns it off.",
+      keyCapture("capture.keep_key", "Keep the last 45 seconds", cap.keep_key)) +
+    settingRow("Record whole matches", "For marking kills by hand in Matches. Auto records when nothing else makes clips: no NVIDIA Highlights, and Save clips with OBS off.",
       sel("capture.record_matches", cap.record_matches, [["auto", "Auto"], ["on", "Always"], ["off", "Never"]], 150)) +
     settingRow("Video quality", "Takes effect the next time OBS starts. Balanced matches NVIDIA's own clips.",
       sel("capture.quality", cap.quality, [["high", "High · about 11.7 GB/hour"], ["balanced", "Balanced · about 5.9 GB/hour"], ["small", "Small · about 3.6 GB/hour"]], 240)) +
@@ -77,14 +96,12 @@ function renderSettings() {
     settingRow("Space for recordings", "The oldest go first beyond this (never one you marked).", numInput("capture.max_gb", cap.max_gb, "10", "GB"));
   const sum = c.summary || { mode: "auto", hotkey: "F8" };
   const ov = c.overlay || { notes: false, counter: false };
-  const keyLabel = state.hotkeyCapture ? "Press a key…" : sum.hotkey || "Off";
   const inGameRows =
     settingRow("Read the match summary", "XP, Hunt Dollars, kills, bounty and monsters, read from the summary page into the match. One screenshot per summary, read in memory; player names are never kept.",
       sel("summary.mode", sum.mode, [["auto", "When it opens"], ["hotkey", "Only with the key"]], 170)) +
     settingRow("Summary key", "Reads the summary page again (or the first time, with Only with the key). Only taken from Hunt between matches. Click, then press the key; Backspace turns it off.",
-      '<button type="button" class="key-capture' + (state.hotkeyCapture ? " listening" : "") + (sum.hotkey ? "" : " off") +
-      '" data-action="capture-hotkey" aria-label="Summary key: ' + escapeHtml(keyLabel) + '">' + escapeHtml(keyLabel) + "</button>") +
-    settingRow("Kill counter", "This match's kills as tally marks and your deaths, with the session below, in the top-right corner of Hunt under NVIDIA's performance numbers. From match start until the summary closes. Counted from your NVIDIA clips, then corrected from the summary.",
+      keyCapture("summary.hotkey", "Summary key", sum.hotkey)) +
+    settingRow("Kill counter", "This match's kills as tally marks and your deaths, with the session below, in the top-right corner of Hunt under NVIDIA's performance numbers. From match start until the summary closes. Counted from your clips, then corrected from the summary.",
       switchHtml("overlay.counter", ov.counter)) +
     settingRow("Status notes", "A short note when a match starts, a clip is saved or the summary is read. Each fades out after a few seconds.",
       switchHtml("overlay.notes", ov.notes)) +
@@ -114,7 +131,7 @@ function renderSettings() {
     "</section>" +
     "</div>" +
     '<div class="settings-col">' +
-    '<section class="panel settings-panel"><div class="panel-head"><h2>Capture</h2><p>Whole-match recordings</p></div>' +
+    '<section class="panel settings-panel"><div class="panel-head"><h2>Capture</h2><p>Clips and recordings from OBS</p></div>' +
     captureRows + "</section>" +
     '<section class="panel settings-panel"><div class="panel-head"><h2>Storage</h2><p>On this PC</p></div>' +
     '<div id="storageBox">' + storageHtml() + "</div></section>" +
@@ -142,7 +159,7 @@ function overlayFoot() {
 
 // A part with nothing in it and nothing to do is left out.
 const STORAGE_PARTS = [
-  ["clips", "NVIDIA clips", "raw\\ (your backups of the highlights)", "#8b1e1e", null],
+  ["clips", "Clips", "raw\\ (NVIDIA's highlights and your own)", "#8b1e1e", null],
   ["obs", "OBS replays", "raw\\obs\\ (multi-track recordings)", "#a85a3a", null],
   ["recordings", "Match recordings", "raw\\matches\\ (whole matches for marking kills)", "#6e3b2c", null],
   ["work", "Old work files", "left by versions that made Shorts; nothing uses them", "#73808c", "work"],
@@ -184,6 +201,8 @@ function setDraft(path, value) {
   state.configDraft[parts[0]][parts[1]] = value;
   state.configSaved = JSON.stringify(state.configDraft) === JSON.stringify(state.config) ? "saved" : "dirty";
   syncSaveState();
+  const note = document.getElementById("momentsNote");
+  if (note) note.hidden = !momentsBlocked(state.configDraft);
 }
 
 function syncSaveState() {
